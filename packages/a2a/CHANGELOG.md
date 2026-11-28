@@ -1,3 +1,17 @@
+## 0.7.0-keycardai-a2a (2026-11-28)
+
+
+- fix(keycardai-a2a)!: scope task ownership by token subject (#547)
+- * fix(keycardai-a2a): scope task ownership by token subject
+- Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+- * fix(keycardai-a2a)!: qualify task owners by verified issuer
+- Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+- * fix(keycardai-a2a): reject verified tokens without an issuer
+- Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+- ---------
+- Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
+Co-authored-by: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+
 ## 0.6.1-keycardai-a2a (2026-11-26)
 
 
