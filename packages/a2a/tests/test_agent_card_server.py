@@ -59,14 +59,18 @@ def service_config():
 
 
 @pytest.fixture
-def app(service_config):
-    """Compose a Starlette app from the primitives.
-
-    Mirrors the example at ``examples/keycard_protected_server/main.py``;
-    keep the two in sync.
-    """
-    from tests._helpers import NoopAgentExecutor
-
+def verifier(service_config, request):
+    if hasattr(request, "param"):
+        claims = {"client_id": "custom-client", "sub": "user-a"}
+        token = (
+            "opaque-access-token"
+            if request.param == "opaque"
+            else make_test_access_token(issuer=None, **claims)
+        )
+        access_token = AccessToken(token=token, scopes=[], **claims)
+        return Mock(
+            enable_multi_zone=False, verify_token=AsyncMock(return_value=access_token)
+        )
     auth_provider = AuthProvider(
         zone_url=service_config.auth_server_url,
         server_name=service_config.service_name,
@@ -78,7 +82,17 @@ def app(service_config):
             (service_config.client_id, service_config.client_secret)
         ),
     )
-    verifier = auth_provider.get_token_verifier()
+    return auth_provider.get_token_verifier()
+
+
+@pytest.fixture
+def app(service_config, verifier):
+    """Compose a Starlette app from the primitives.
+
+    Mirrors the example at ``examples/keycard_protected_server/main.py``;
+    keep the two in sync.
+    """
+    from tests._helpers import NoopAgentExecutor
 
     agent_card = build_agent_card_from_config(service_config)
     request_handler = DefaultRequestHandler(
@@ -196,6 +210,29 @@ class TestJsonRpcAuthGate:
         # Malformed scheme returns 400 per the underlying backend's
         # contract; the body is rejected before reaching the dispatcher.
         assert response.status_code in (400, 401)
+
+    @pytest.mark.parametrize("verifier", ["opaque", "missing-iss"], indirect=True)
+    def test_jsonrpc_rejects_verified_tokens_without_an_issuer(self, client, verifier):
+        token = verifier.verify_token.return_value.token
+        response = client.post(
+            "/a2a/jsonrpc",
+            json={
+                "jsonrpc": "2.0",
+                "id": "1",
+                "method": "SendMessage",
+                "params": {
+                    "message": {
+                        "messageId": "req-1",
+                        "role": "ROLE_USER",
+                        "parts": [{"text": "ping"}],
+                    }
+                },
+            },
+            headers={"A2A-Version": "1.0", "Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == 'Bearer error="invalid_token"'
+        verifier.verify_token.assert_awaited_once_with(token)
 
 
 class TestKeycardServerCallContextBuilder:

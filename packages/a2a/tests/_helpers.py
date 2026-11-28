@@ -8,7 +8,9 @@ ISSUER = "https://zone-a.example/"
 
 
 def make_test_access_token(issuer=ISSUER, **claims):
-    return jwt.encode({"alg": "HS256"}, {"iss": issuer, **claims}, OctKey.generate_key(256))
+    if issuer is not None:
+        claims["iss"] = issuer
+    return jwt.encode({"alg": "HS256"}, claims, OctKey.generate_key(256))
 
 
 class NoopAgentExecutor(AgentExecutor):

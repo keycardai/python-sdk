@@ -32,8 +32,10 @@ from a2a.server.agent_execution import RequestContext
 from a2a.server.context import ServerCallContext
 from a2a.server.routes.common import DefaultServerCallContextBuilder
 from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
 
+from keycardai.oauth.exceptions import InvalidTokenError
 from keycardai.oauth.utils.jwt import get_claims
 from keycardai.starlette import KeycardUser
 
@@ -63,6 +65,22 @@ class _A2AUser(User):
         return self._user_name
 
 
+def _task_owner(user: KeycardUser) -> str:
+    try:
+        issuer = get_claims(user.access_token).get("iss")
+    except ValueError as exc:
+        raise InvalidTokenError("A2A access token must have a JWT issuer") from exc
+    if not isinstance(issuer, str) or not issuer:
+        raise InvalidTokenError("A2A access token must have a JWT issuer")
+
+    kind, owner_id = ("sub", user.sub) if user.sub else ("client_id", user.client_id)
+    owner = json.dumps([kind, issuer, owner_id], ensure_ascii=False, separators=(",", ":"))
+    try:
+        return owner.encode("utf-8").decode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise InvalidTokenError("A2A task owner claims must contain valid Unicode") from exc
+
+
 class KeycardServerCallContextBuilder(DefaultServerCallContextBuilder):
     """Propagate the verified ``KeycardUser`` into a2a-sdk's ``ServerCallContext``.
 
@@ -88,16 +106,14 @@ class KeycardServerCallContextBuilder(DefaultServerCallContextBuilder):
     def build_user(self, request: Request) -> User:
         user = request.scope.get("user")
         if isinstance(user, KeycardUser):
-            issuer = get_claims(user.access_token).get("iss")
-            if not isinstance(issuer, str) or not issuer:
-                raise ValueError("Verified A2A access token must have an issuer")
-            kind, owner_id = (
-                ("sub", user.sub) if user.sub else ("client_id", user.client_id)
-            )
-            owner = json.dumps(
-                [kind, issuer, owner_id], ensure_ascii=False, separators=(",", ":")
-            )
-            return _A2AUser(owner.encode("utf-8").decode("utf-8"))
+            try:
+                return _A2AUser(_task_owner(user))
+            except InvalidTokenError as exc:
+                raise HTTPException(
+                    status_code=401,
+                    detail=str(exc),
+                    headers={"WWW-Authenticate": f'Bearer error="{exc.error_code}"'},
+                ) from exc
         return super().build_user(request)
 
 
