@@ -17,8 +17,6 @@ from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
 from a2a.server.tasks import InMemoryTaskStore
 from a2a.types import GetTaskRequest, Message, Part, Role, Task
 from a2a.utils.errors import TaskNotFoundError
-from joserfc import jwt
-from joserfc.jwk import OctKey
 from keycardai.oauth.server.credentials import ClientSecret
 from keycardai.oauth.server.verifier import AccessToken
 from keycardai.starlette import (
@@ -44,6 +42,7 @@ from keycardai.a2a import (
     build_agent_card_from_config,
     keycard_user,
 )
+from tests._helpers import ISSUER, make_test_access_token
 
 
 @pytest.fixture
@@ -220,10 +219,11 @@ class TestKeycardServerCallContextBuilder:
         }
         return Request(scope)
 
-    def _build_for_subject(self, sub):
+    def _build_for_subject(self, sub, *, issuer=ISSUER, client_id="shared-client"):
+        claims = {} if sub is None else {"sub": sub}
         user = KeycardUser(
-            access_token="test-token",
-            client_id="shared-client",
+            access_token=make_test_access_token(issuer, client_id=client_id, **claims),
+            client_id=client_id,
             zone_id="abc123",
             resource_server_url="https://test.example.com",
             sub=sub,
@@ -233,7 +233,11 @@ class TestKeycardServerCallContextBuilder:
     def test_row_20_uses_verified_subject(self):
         context = self._build_for_subject("user-a")
         assert context.user.is_authenticated
-        assert context.user.user_name == "user-a"
+        assert context.user.user_name == '["sub","https://zone-a.example/","user-a"]'
+
+    def test_row_20_preserves_unicode_and_json_escapes(self):
+        context = self._build_for_subject('é"\\\n🚀')
+        assert context.user.user_name == r'["sub","https://zone-a.example/","é\"\\\n🚀"]'
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -241,7 +245,7 @@ class TestKeycardServerCallContextBuilder:
     )
     async def test_row_21_actor_does_not_change_owner(self, act):
         claims = {"sub": "user-a", "client_id": "agent-a-client", "act": act}
-        token = jwt.encode({"alg": "HS256"}, claims, OctKey.generate_key(256))
+        token = make_test_access_token(**claims)
         access_token = AccessToken(
             token=token, client_id=claims["client_id"], sub=claims["sub"], scopes=[]
         )
@@ -253,11 +257,20 @@ class TestKeycardServerCallContextBuilder:
         credentials, user = await KeycardAuthBackend(verifier).authenticate(request)
         request.scope.update(auth=credentials, user=user)
 
-        assert KeycardServerCallContextBuilder().build(request).user.user_name == "user-a"
+        context = KeycardServerCallContextBuilder().build(request)
+        assert context.user.user_name == '["sub","https://zone-a.example/","user-a"]'
 
-    @pytest.mark.parametrize("sub", ["shared-client", None, ""])
-    def test_row_22_uses_client_id_without_a_distinct_subject(self, sub):
-        assert self._build_for_subject(sub).user.user_name == "shared-client"
+    @pytest.mark.parametrize(
+        ("sub", "expected"),
+        [
+            ("agent-a-client", '["sub","https://zone-a.example/","agent-a-client"]'),
+            (None, '["client_id","https://zone-a.example/","agent-a-client"]'),
+            ("", '["client_id","https://zone-a.example/","agent-a-client"]'),
+        ],
+    )
+    def test_row_22_distinguishes_subject_from_client_id_fallback(self, sub, expected):
+        context = self._build_for_subject(sub, client_id="agent-a-client")
+        assert context.user.user_name == expected
 
     @pytest.mark.asyncio
     async def test_row_23_separates_task_ownership_on_the_same_oauth_client(
@@ -267,6 +280,8 @@ class TestKeycardServerCallContextBuilder:
 
         owner = self._build_for_subject("user-a")
         other_user = self._build_for_subject("user-b")
+        assert owner.user.user_name == '["sub","https://zone-a.example/","user-a"]'
+        assert other_user.user.user_name == '["sub","https://zone-a.example/","user-b"]'
         task_store = InMemoryTaskStore()
         handler = DefaultRequestHandler(
             agent_executor=NoopAgentExecutor(),
@@ -288,9 +303,39 @@ class TestKeycardServerCallContextBuilder:
         with pytest.raises(TaskNotFoundError):
             await handler.on_get_task(params, other_user)
 
+    @pytest.mark.asyncio
+    async def test_row_24_separates_matching_subjects_across_issuers(self, service_config):
+        from tests._helpers import NoopAgentExecutor
+
+        user_a = self._build_for_subject("user-a")
+        user_b = self._build_for_subject("user-a", issuer="https://zone-b.example/")
+        assert user_a.user.user_name == '["sub","https://zone-a.example/","user-a"]'
+        assert user_b.user.user_name == '["sub","https://zone-b.example/","user-a"]'
+
+        task_store = InMemoryTaskStore()
+        handler = DefaultRequestHandler(
+            agent_executor=NoopAgentExecutor(),
+            task_store=task_store,
+            agent_card=build_agent_card_from_config(service_config),
+        )
+        for suffix, owner, other in (("a", user_a, user_b), ("b", user_b, user_a)):
+            task = Task(
+                id=f"task-{suffix}",
+                context_id="shared-context",
+                history=[
+                    Message(message_id=f"message-{suffix}", role=Role.ROLE_USER)
+                ],
+            )
+            await task_store.save(task, owner)
+            params = GetTaskRequest(id=task.id, history_length=1)
+            assert await handler.on_get_task(params, owner) == task
+            with pytest.raises(TaskNotFoundError):
+                await handler.on_get_task(params, other)
+
     def test_builder_propagates_keycard_user_and_access_token(self):
+        token = make_test_access_token()
         user = KeycardUser(
-            access_token="t-deadbeef",
+            access_token=token,
             client_id="caller-svc",
             zone_id="abc123",
             resource_server_url="https://test.example.com",
@@ -300,7 +345,7 @@ class TestKeycardServerCallContextBuilder:
 
         ctx = KeycardServerCallContextBuilder().build(request)
 
-        assert ctx.state.get("access_token") == "t-deadbeef"
+        assert ctx.state.get("access_token") == token
         assert ctx.state.get("keycard_user") is user
 
     def test_builder_omits_access_token_for_non_keycard_user(self):
@@ -321,7 +366,7 @@ class TestKeycardServerCallContextBuilder:
         # Round trip: builder stores on the Starlette request, the executor
         # reads through the RequestContext a2a-sdk hands it, typed.
         user = KeycardUser(
-            access_token="t-roundtrip",
+            access_token=make_test_access_token(),
             client_id="caller-svc",
             zone_id="abc123",
             resource_server_url="https://test.example.com",
@@ -333,7 +378,7 @@ class TestKeycardServerCallContextBuilder:
         caller = keycard_user(request_context)
 
         assert caller is user
-        assert caller.access_token == "t-roundtrip"
+        assert caller.access_token == user.access_token
         assert caller.client_id == "caller-svc"
         assert caller.scopes == ["mcp:tools"]
         assert caller.zone_id == "abc123"

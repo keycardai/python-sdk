@@ -25,6 +25,8 @@ For a runnable composed-server example see
 ``packages/a2a/examples/keycard_protected_server/``.
 """
 
+import json
+
 from a2a.auth.user import User
 from a2a.server.agent_execution import RequestContext
 from a2a.server.context import ServerCallContext
@@ -32,6 +34,7 @@ from a2a.server.routes.common import DefaultServerCallContextBuilder
 from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill
 from starlette.requests import Request
 
+from keycardai.oauth.utils.jwt import get_claims
 from keycardai.starlette import KeycardUser
 
 from ..config import AgentServiceConfig
@@ -63,9 +66,10 @@ class _A2AUser(User):
 class KeycardServerCallContextBuilder(DefaultServerCallContextBuilder):
     """Propagate the verified ``KeycardUser`` into a2a-sdk's ``ServerCallContext``.
 
-    A2A task ownership uses the verified token subject, with the OAuth client
-    ID as a fallback. The full ``KeycardUser`` is available to executors via
-    :func:`keycard_user`, including the access token for delegated exchange.
+    A2A task ownership uses the verified token's issuer and subject, with the
+    OAuth client ID as a fallback for the subject. The full ``KeycardUser`` is
+    available to executors via :func:`keycard_user`, including the access token
+    for delegated exchange.
 
     For unauthenticated requests (``request.user`` is not a
     ``KeycardUser``) the builder leaves the state entries unset rather
@@ -84,7 +88,16 @@ class KeycardServerCallContextBuilder(DefaultServerCallContextBuilder):
     def build_user(self, request: Request) -> User:
         user = request.scope.get("user")
         if isinstance(user, KeycardUser):
-            return _A2AUser(user.sub or user.client_id)
+            issuer = get_claims(user.access_token).get("iss")
+            if not isinstance(issuer, str) or not issuer:
+                raise ValueError("Verified A2A access token must have an issuer")
+            kind, owner_id = (
+                ("sub", user.sub) if user.sub else ("client_id", user.client_id)
+            )
+            owner = json.dumps(
+                [kind, issuer, owner_id], ensure_ascii=False, separators=(",", ":")
+            )
+            return _A2AUser(owner.encode("utf-8").decode("utf-8"))
         return super().build_user(request)
 
 

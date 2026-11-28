@@ -28,6 +28,7 @@ from keycardai.a2a import (
     KeycardServerCallContextBuilder,
     build_agent_card_from_config,
 )
+from tests._helpers import make_test_access_token
 
 
 class _StubAuthBackend(AuthenticationBackend):
@@ -91,7 +92,12 @@ def service_config():
 
 
 @pytest.fixture
-def client(service_config):
+def access_token():
+    return make_test_access_token(client_id="caller-svc")
+
+
+@pytest.fixture
+def client(service_config, access_token):
     agent_card = build_agent_card_from_config(service_config)
     request_handler = DefaultRequestHandler(
         agent_executor=_EchoMessageExecutor(),
@@ -110,7 +116,7 @@ def client(service_config):
                 middleware=[
                     Middleware(
                         AuthenticationMiddleware,
-                        backend=_StubAuthBackend(access_token="bearer-test-token"),
+                        backend=_StubAuthBackend(access_token=access_token),
                     ),
                 ],
             ),
@@ -124,7 +130,7 @@ class TestJsonRpcDispatchPositivePath:
     response carries the executor's enqueued message.
     """
 
-    def test_send_message_drives_executor_and_returns_response(self, client):
+    def test_send_message_drives_executor_and_returns_response(self, client, access_token):
         """A successful round-trip exercises every link in the chain.
 
         Failures here indicate dispatcher contract drift: JSONRPC method
@@ -154,7 +160,7 @@ class TestJsonRpcDispatchPositivePath:
         assert "echoed: ping" in body
         # The KeycardServerCallContextBuilder propagated the access_token
         # from the auth backend's KeycardUser into ServerCallContext.state.
-        assert "token: bearer-test-token" in body
+        assert f"token: {access_token}" in body
 
     def test_v0_3_message_send_is_rejected_by_default(self, client):
         """A 0.3 ``message/send`` request fails with -32601 MethodNotFound.
