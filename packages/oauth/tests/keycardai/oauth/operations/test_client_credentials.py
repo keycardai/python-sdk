@@ -114,6 +114,28 @@ class TestClientCredentialsOperations:
         assert result.expires_in == 3600
         assert " ".join(result.scope) == "read write"  # scope is parsed as a list
 
+    @pytest.mark.parametrize(("token_type", "fields"), [
+        pytest.param("Keycard-API-Key", {"method": {"in": "header", "name": "X-Key"}},
+                     id="row_5a"),
+        pytest.param("Keycard-Password", {
+            "username": "user", "method": {
+                "username": {"in": "header", "name": "X-User"},
+                "password": {"in": "query", "name": "password"},
+            },
+        }, id="row_5b"),
+        pytest.param("Basic", {"user_id": "service"}, id="row_5c"),
+        pytest.param("Keycard-API-Key", {"method": "unvalidated"},
+                     id="placement_validation_deferred"),
+    ])
+    def test_row_client_credentials_preserves_credential_fields(self, token_type, fields):
+        wire = {"access_token": "secret", "token_type": token_type, **fields}
+        result = parse_client_credentials_http_response(
+            HttpResponse(status=200, headers={}, body=json.dumps(wire).encode())
+        )
+        assert result.token_type == token_type
+        for name in ("user_id", "username", "method"):
+            assert getattr(result, name) == fields.get(name)
+
     def test_parse_client_credentials_http_response_token_type_default(self):
         """Test token_type defaults to Bearer when omitted."""
         http_response = HttpResponse(

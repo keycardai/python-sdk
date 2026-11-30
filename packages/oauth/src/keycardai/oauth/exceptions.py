@@ -52,6 +52,14 @@ class OAuthError(Exception):
         return False
 
 
+class CredentialPlacementError(OAuthError):
+    """A credential, placement method, origin, or redirect was refused."""
+
+    def __init__(self, reason: str, message: str):
+        super().__init__(message)
+        self.reason = reason
+
+
 @dataclass
 class OAuthHttpError(OAuthError):
     """HTTP-level errors with retry guidance.

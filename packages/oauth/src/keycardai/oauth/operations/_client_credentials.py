@@ -147,6 +147,9 @@ def parse_client_credentials_http_response(res: HttpResponse) -> TokenResponse:
         scope=scope,
         raw=data,
         headers=dict(res.headers),
+        user_id=data.get("user_id"),
+        username=data.get("username"),
+        method=data.get("method"),
     )
 
 

@@ -86,7 +86,7 @@ class TokenResponse:
 
     # Required fields
     access_token: str = field(repr=False)
-    token_type: TokenType = TokenType.BEARER
+    token_type: str = TokenType.BEARER
 
     # Optional RFC fields
     expires_in: int | None = None
@@ -101,6 +101,9 @@ class TokenResponse:
     # Vendor extensions and debugging
     raw: dict[str, Any] | None = field(default=None, repr=False)
     headers: dict[str, str] | None = field(default=None, repr=False)
+    user_id: str | None = field(default=None, repr=False)
+    username: str | None = field(default=None, repr=False)
+    method: Any = field(default=None, repr=False)
 
 
 # =============================================================================
