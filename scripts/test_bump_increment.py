@@ -11,11 +11,14 @@ synthetic history. Run with:
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import tomllib
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -77,6 +80,12 @@ class SyntheticRepo:
             r'^version = ".*"$', f'version = "{self.version}"', config, count=1, flags=re.M
         )
         (self.path / "pyproject.toml").write_text(config)
+        template = Path(tomllib.loads(config)["tool"]["commitizen"]["template"])
+        (self.path / template).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(
+            REPO_ROOT / PACKAGES[self.package_name] / template,
+            self.path / template,
+        )
         git("init", "--initial-branch=main", cwd=self.path)
         git("config", "user.email", "test@example.com", cwd=self.path)
         git("config", "user.name", "Test", cwd=self.path)
@@ -207,6 +216,147 @@ class NonReleasableCommitTests(unittest.TestCase):
                 check=False,
             )
             self.assertNotIn("never tag before", result.stdout)
+
+
+class ChangelogTests(unittest.TestCase):
+    def test_unscoped_footer_stays_with_regular_oauth_fix(self) -> None:
+        subject = "fix(keycardai-oauth): restore compatibility (#45)"
+        with SyntheticRepo("keycardai-oauth", "1.2.0") as repo:
+            repo.commit(
+                f"{subject}\n\nBREAKING CHANGE: switch to the new client.\n"
+                "Update the application configuration.\n"
+                "* fix: suppress the squash bullet"
+            )
+            output = subprocess.run(
+                [sys.executable, "-m", "commitizen", "changelog", "--dry-run"],
+                cwd=repo.path,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+            self.assertEqual(
+                output.split("\n## ", 1)[0].rstrip().splitlines(),
+                [
+                    "## Unreleased",
+                    f"- {subject}",
+                    "",
+                    "  switch to the new client.",
+                    "  Update the application configuration.",
+                ],
+            )
+            self.assertEqual(repo.dry_run_version(), "1.2.1")
+
+    def test_squash_body_keeps_only_subjects_and_breaking_footers(self) -> None:
+        fix = "fix(keycardai-mcp): change the default (#43)"
+        breaking = "feat(keycardai-mcp)!: remove the old client (#44)"
+        regular = "fix(keycardai-mcp): restore compatibility (#45)"
+        body_breaking = "fix(keycardai-mcp): retire the legacy adapter (#46)"
+        with SyntheticRepo("keycardai-mcp", "2.1.0") as repo:
+            repo.commit(
+                f"{fix}\n\n"
+                "fix(keycardai-mcp): squash body paragraph\n\n"
+                "Refs #43\n"
+                "BREAKING CHANGE(keycardai-mcp):   use the new default.\n"
+                "* fix: squash body bullet\n"
+                "---------\n"
+                "https://example.com/migrate\n"
+                "port: 8080\n\n"
+                "This continuation must not render.\n"
+                "BREAKING-CHANGE(keycardai-mcp): regenerate fixtures.\n"
+                "BREAKING CHANGE(other): migrate the shared integration.\n\n"
+                "Co-authored-by: Test <test@example.com>"
+            )
+            repo.commit(
+                f"{breaking}\n\nBREAKING CHANGE: migrate the old client.\n"
+                "BREAKING CHANGE(keycardai-oauth): Client and AsyncClient reject credential=\n"
+                "together with auth=, and a configured credential now authenticates client\n"
+                "credentials, code exchange, refresh and impersonation.\n\n"
+                "Do not include text outside a footer paragraph.\n"
+                "BREAKING CHANGE: update the adapter.\n"
+                "-----\n"
+                "Do not include text after the separator.\n"
+                "BREAKING CHANGE: update the authorization flow.\n"
+                "Co-authored-by: Test <test@example.com>\n"
+                "Do not include text after the co-author.\n"
+                "BREAKING CHANGE: update the callback.\n"
+                "Signed-off-by: Test <test@example.com>\n"
+                "Do not include text after the sign-off.\n"
+                "BREAKING CHANGE: update the token endpoint.\n"
+                "Refs: #12\n"
+                "Do not include text after the colon reference.\n"
+                "BREAKING CHANGE: update the grant.\n"
+                "Refs #13\n"
+                "Do not include text after the plain reference.\n"
+                "BREAKING CHANGE: update the config.\n"
+                "Content-Type: application/json\n"
+                "Reviewed-by:no separating space\n"
+                "Review--Group-by: not a trailer\n"
+                "Closes #14 remains part of the note."
+            )
+            repo.commit(f"{regular}\n\nBREAKING CHANGE: ignore unscoped footer.")
+            repo.commit(f"{body_breaking}\n\nfix(keycardai-mcp)!: only a body marker")
+            command = [sys.executable, "-m", "commitizen", "changelog", "--dry-run"]
+            preview = subprocess.run(
+                command,
+                cwd=repo.path,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            result = subprocess.run(
+                [*command, "--unreleased-version", "3.0.0-keycardai-mcp"],
+                cwd=repo.path,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            for output, heading in (
+                (preview.stdout, "**BREAKING CHANGE**"),
+                (result.stdout, "### BREAKING CHANGE"),
+            ):
+                first_release = output.split("\n## ", 1)[0].rstrip()
+                self.assertEqual(
+                    first_release.splitlines()[1:],
+                    [
+                        f"- {regular}",
+                        "",
+                        "  ignore unscoped footer.",
+                        "",
+                        heading,
+                        "",
+                        f"- {body_breaking}",
+                        f"- {breaking}",
+                        "",
+                        "  migrate the old client.",
+                        "",
+                        "  Client and AsyncClient reject credential=",
+                        "  together with auth=, and a configured credential now authenticates client",
+                        "  credentials, code exchange, refresh and impersonation.",
+                        "",
+                        "  update the adapter.",
+                        "",
+                        "  update the authorization flow.",
+                        "",
+                        "  update the callback.",
+                        "",
+                        "  update the token endpoint.",
+                        "",
+                        "  update the grant.",
+                        "",
+                        "  update the config.",
+                        "  Content-Type: application/json",
+                        "  Reviewed-by:no separating space",
+                        "  Review--Group-by: not a trailer",
+                        "  Closes #14 remains part of the note.",
+                        f"- {fix}",
+                        "",
+                        "  use the new default.",
+                        "",
+                        "  regenerate fixtures.",
+                        "",
+                        "  migrate the shared integration.",
+                    ],
+                )
 
 
 if __name__ == "__main__":

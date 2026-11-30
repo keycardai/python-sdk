@@ -133,6 +133,8 @@ asyncio_mode = "auto"
 
 [tool.commitizen]
 name = "cz_customize"
+template = "changelog.md.j2"
+extras = { scoped_breaking = true }
 version = "0.7.5"
 tag_format = "${version}-keycardai-langchain"
 # Ignores sibling packages' tags only; it must not match this package's own tag, because commitizen applies ignored formats before tag_format.
@@ -142,6 +144,8 @@ bump_message = "bump: keycardai-langchain $current_version → $new_version"
 major_version_zero = true
 
 [tool.commitizen.customize]
+# The breaking group mirrors the bump pattern and MAJOR rules below.
+commit_parser = '\A(?:(?=(?:[^\n]*\n)*(?P<breaking>(?:BREAKING[\- ]CHANGE\(keycardai-langchain\)!?:|(?:feat|fix|refactor|perf|revert)\(keycardai-langchain\)!:))))?(?P<message>[^\r\n]+)(?:\r?\n\r?\n(?P<body>[\s\S]+))?'
 # Scoped bump detection: without bump_pattern/bump_map commitizen falls back to
 # its default classifier, which matches any `feat(...)!:` regardless of scope.
 changelog_pattern = "^(feat|fix|refactor|perf|test|revert)\\(keycardai-langchain\\)(!)?:"
