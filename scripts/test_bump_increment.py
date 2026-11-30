@@ -229,6 +229,10 @@ class ChangelogTests(unittest.TestCase):
                 "BREAKING CHANGE: the old default is gone\n"
                 "https://example.com/migrate\n"
                 "port: 8080\n"
+                "client-id:my-client\n"
+                "auth-proxy:8443\n"
+                "Content-Type:application/json\n"
+                "Cache-Control:no-store\n"
                 "Set it explicitly when upgrading.\n\n"
                 "The second paragraph also matters.\n"
                 "BREAKING CHANGE(keycardai-mcp): use the new default.\n"
@@ -241,6 +245,15 @@ class ChangelogTests(unittest.TestCase):
                 "BREAKING CHANGE: regenerate fixtures.\n"
                 "Refs: #41\n"
                 "Not part of the issue reference.\n"
+                "BREAKING CHANGE: close the legacy client.\n"
+                "cLoSeS #123: legacy client\n"
+                "Not part of the closing reference.\n"
+                "BREAKING CHANGE: review the new checklist.\n"
+                "rEfS #42: checklist\n"
+                "Not part of the checklist reference.\n"
+                "BREAKING CHANGE: see the guide.\n"
+                "References #8: migration guide\n"
+                "Not part of the guide reference.\n"
                 "BREAKING CHANGE: migrate your settings.\n\n"
                 "* fix(keycardai-mcp): noise after a blank line\n"
                 "BREAKING CHANGE: update the schema.\n"
@@ -284,6 +297,10 @@ class ChangelogTests(unittest.TestCase):
                         "  the old default is gone",
                         "  https://example.com/migrate",
                         "  port: 8080",
+                        "  client-id:my-client",
+                        "  auth-proxy:8443",
+                        "  Content-Type:application/json",
+                        "  Cache-Control:no-store",
                         "  Set it explicitly when upgrading.",
                         "",
                         "  The second paragraph also matters.",
@@ -293,6 +310,12 @@ class ChangelogTests(unittest.TestCase):
                         "  update clients as well.",
                         "",
                         "  regenerate fixtures.",
+                        "",
+                        "  close the legacy client.",
+                        "",
+                        "  review the new checklist.",
+                        "",
+                        "  see the guide.",
                         "",
                         "  migrate your settings.",
                         "",
