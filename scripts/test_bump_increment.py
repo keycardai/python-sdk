@@ -219,6 +219,33 @@ class NonReleasableCommitTests(unittest.TestCase):
 
 
 class ChangelogTests(unittest.TestCase):
+    def test_unscoped_footer_stays_with_regular_oauth_fix(self) -> None:
+        subject = "fix(keycardai-oauth): restore compatibility (#45)"
+        with SyntheticRepo("keycardai-oauth", "1.2.0") as repo:
+            repo.commit(
+                f"{subject}\n\nBREAKING CHANGE: switch to the new client.\n"
+                "Update the application configuration.\n"
+                "* fix: suppress the squash bullet"
+            )
+            output = subprocess.run(
+                [sys.executable, "-m", "commitizen", "changelog", "--dry-run"],
+                cwd=repo.path,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+            self.assertEqual(
+                output.split("\n## ", 1)[0].rstrip().splitlines(),
+                [
+                    "## Unreleased",
+                    f"- {subject}",
+                    "",
+                    "  switch to the new client.",
+                    "  Update the application configuration.",
+                ],
+            )
+            self.assertEqual(repo.dry_run_version(), "1.2.1")
+
     def test_squash_body_keeps_only_subjects_and_breaking_footers(self) -> None:
         fix = "fix(keycardai-mcp): change the default (#43)"
         breaking = "feat(keycardai-mcp)!: remove the old client (#44)"
@@ -292,6 +319,8 @@ class ChangelogTests(unittest.TestCase):
                     first_release.splitlines()[1:],
                     [
                         f"- {regular}",
+                        "",
+                        "  ignore unscoped footer.",
                         "",
                         heading,
                         "",
