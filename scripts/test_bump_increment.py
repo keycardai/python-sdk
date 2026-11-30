@@ -222,6 +222,7 @@ class ChangelogTests(unittest.TestCase):
         with SyntheticRepo("keycardai-mcp", "2.1.0") as repo:
             repo.commit(
                 "fix(keycardai-mcp): change the default (#43)\n\n"
+                "* fix(keycardai-mcp): squash body bullet\n\n"
                 "fix(keycardai-mcp): this is only a body line\n\n"
                 "---------\n\n"
                 "Refs: #43\n"
@@ -230,35 +231,41 @@ class ChangelogTests(unittest.TestCase):
                 "Co-authored-by: Test <test@example.com>"
             )
             repo.commit("feat(keycardai-mcp)!: remove the old client (#44)")
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "commitizen",
-                    "changelog",
-                    "--dry-run",
-                    "--unreleased-version",
-                    "3.0.0-keycardai-mcp",
-                ],
+            repo.commit("fix(keycardai-mcp): restore compatibility (#45)")
+            command = [sys.executable, "-m", "commitizen", "changelog", "--dry-run"]
+            preview = subprocess.run(
+                command,
                 cwd=repo.path,
                 capture_output=True,
                 text=True,
                 check=True,
             )
-            first_release = result.stdout.split("\n## ", 1)[0]
-            self.assertEqual(
-                first_release.splitlines()[1:],
-                [
-                    "",
-                    "### BREAKING CHANGE",
-                    "",
-                    "- feat(keycardai-mcp)!: remove the old client (#44)",
-                    "- fix(keycardai-mcp): change the default (#43)",
-                    "",
-                    "  the old default is gone",
-                    "  Set it explicitly when upgrading.",
-                ],
+            result = subprocess.run(
+                [*command, "--unreleased-version", "3.0.0-keycardai-mcp"],
+                cwd=repo.path,
+                capture_output=True,
+                text=True,
+                check=True,
             )
+            for output, heading in (
+                (preview.stdout, "**BREAKING CHANGE**"),
+                (result.stdout, "### BREAKING CHANGE"),
+            ):
+                first_release = output.split("\n## ", 1)[0].rstrip()
+                self.assertEqual(
+                    first_release.splitlines()[1:],
+                    [
+                        "- fix(keycardai-mcp): restore compatibility (#45)",
+                        "",
+                        heading,
+                        "",
+                        "- feat(keycardai-mcp)!: remove the old client (#44)",
+                        "- fix(keycardai-mcp): change the default (#43)",
+                        "",
+                        "  the old default is gone",
+                        "  Set it explicitly when upgrading.",
+                    ],
+                )
 
 
 if __name__ == "__main__":
