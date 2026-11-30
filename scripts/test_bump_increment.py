@@ -235,10 +235,10 @@ class ChangelogTests(unittest.TestCase):
                 "port: 8080\n\n"
                 "This continuation must not render.\n"
                 "BREAKING-CHANGE(keycardai-mcp): regenerate fixtures.\n"
-                "BREAKING CHANGE(other): ignore foreign footer.\n"
+                "BREAKING CHANGE(other): migrate the shared integration.\n"
                 "Co-authored-by: Test <test@example.com>"
             )
-            repo.commit(breaking)
+            repo.commit(f"{breaking}\n\nBREAKING CHANGE: migrate the old client.")
             repo.commit(f"{regular}\n\nBREAKING CHANGE: ignore unscoped footer.")
             repo.commit(f"{body_breaking}\n\nfix(keycardai-mcp)!: only a body marker")
             command = [sys.executable, "-m", "commitizen", "changelog", "--dry-run"]
@@ -270,11 +270,15 @@ class ChangelogTests(unittest.TestCase):
                         "",
                         f"- {body_breaking}",
                         f"- {breaking}",
+                        "",
+                        "  migrate the old client.",
                         f"- {fix}",
                         "",
                         "  use the new default.",
                         "",
                         "  regenerate fixtures.",
+                        "",
+                        "  migrate the shared integration.",
                     ],
                 )
 
