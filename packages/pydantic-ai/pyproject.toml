@@ -123,6 +123,7 @@ asyncio_default_fixture_loop_scope = "function"
 
 [tool.commitizen]
 name = "cz_customize"
+template = "changelog.md.j2"
 version = "0.3.0"
 tag_format = "${version}-keycardai-pydantic-ai"
 # Ignores sibling packages' tags only; it must not match this package's own tag, because commitizen applies ignored formats before tag_format.
@@ -132,6 +133,7 @@ bump_message = "bump: keycardai-pydantic-ai $current_version → $new_version"
 major_version_zero = true
 
 [tool.commitizen.customize]
+commit_parser = '\A(?:(?:[A-Za-z0-9-]+:[ \t][^\r\n]*\r?\n)*BREAKING[- ]CHANGE(?:\(keycardai-pydantic-ai\))?:[ \t]*(?P<footer>[^\r\n]+(?:\r?\n(?![ \t]*(?:[A-Za-z0-9-]+:|BREAKING[- ]CHANGE))[^\r\n]+)*)|(?:(?=[a-z]+(?:\([^()\r\n]+\))?(?P<breaking>!):))?(?P<message>[^\r\n]+))'
 # Scoped bump detection: without bump_pattern/bump_map commitizen falls back to
 # its default classifier, which matches any `feat(...)!:` regardless of scope.
 changelog_pattern = "^(feat|fix|refactor|perf|test|revert)\\(keycardai-pydantic-ai\\)(!)?:"

@@ -11,9 +11,11 @@ synthetic history. Run with:
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -77,6 +79,12 @@ class SyntheticRepo:
             r'^version = ".*"$', f'version = "{self.version}"', config, count=1, flags=re.M
         )
         (self.path / "pyproject.toml").write_text(config)
+        template = Path(tomllib.loads(config)["tool"]["commitizen"]["template"])
+        (self.path / template).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(
+            REPO_ROOT / PACKAGES[self.package_name] / template,
+            self.path / template,
+        )
         git("init", "--initial-branch=main", cwd=self.path)
         git("config", "user.email", "test@example.com", cwd=self.path)
         git("config", "user.name", "Test", cwd=self.path)
@@ -207,6 +215,50 @@ class NonReleasableCommitTests(unittest.TestCase):
                 check=False,
             )
             self.assertNotIn("never tag before", result.stdout)
+
+
+class ChangelogTests(unittest.TestCase):
+    def test_squash_body_keeps_only_subjects_and_breaking_footers(self) -> None:
+        with SyntheticRepo("keycardai-mcp", "2.1.0") as repo:
+            repo.commit(
+                "fix(keycardai-mcp): change the default (#43)\n\n"
+                "fix(keycardai-mcp): this is only a body line\n\n"
+                "---------\n\n"
+                "Refs: #43\n"
+                "BREAKING CHANGE(keycardai-mcp): the old default is gone\n"
+                "Set it explicitly when upgrading.\n"
+                "Co-authored-by: Test <test@example.com>"
+            )
+            repo.commit("feat(keycardai-mcp)!: remove the old client (#44)")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "commitizen",
+                    "changelog",
+                    "--dry-run",
+                    "--unreleased-version",
+                    "3.0.0-keycardai-mcp",
+                ],
+                cwd=repo.path,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            first_release = result.stdout.split("\n## ", 1)[0]
+            self.assertEqual(
+                first_release.splitlines()[1:],
+                [
+                    "",
+                    "### BREAKING CHANGE",
+                    "",
+                    "- feat(keycardai-mcp)!: remove the old client (#44)",
+                    "- fix(keycardai-mcp): change the default (#43)",
+                    "",
+                    "  the old default is gone",
+                    "  Set it explicitly when upgrading.",
+                ],
+            )
 
 
 if __name__ == "__main__":
