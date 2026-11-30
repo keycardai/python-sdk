@@ -219,55 +219,28 @@ class NonReleasableCommitTests(unittest.TestCase):
 
 class ChangelogTests(unittest.TestCase):
     def test_squash_body_keeps_only_subjects_and_breaking_footers(self) -> None:
+        fix = "fix(keycardai-mcp): change the default (#43)"
+        breaking = "feat(keycardai-mcp)!: remove the old client (#44)"
+        regular = "fix(keycardai-mcp): restore compatibility (#45)"
+        body_breaking = "fix(keycardai-mcp): retire the legacy adapter (#46)"
         with SyntheticRepo("keycardai-mcp", "2.1.0") as repo:
             repo.commit(
-                "fix(keycardai-mcp): change the default (#43)\n\n"
-                "* fix(keycardai-mcp): squash body bullet\n\n"
-                "fix(keycardai-mcp): this is only a body line\n\n"
-                "---------\n\n"
+                f"{fix}\n\n"
+                "fix(keycardai-mcp): squash body paragraph\n\n"
                 "Refs #43\n"
-                "BREAKING CHANGE: the old default is gone\n"
-                "https://example.com/migrate\n"
-                "port: 8080\n"
-                "client-id:my-client\n"
-                "auth-proxy:8443\n"
-                "Content-Type:application/json\n"
-                "Cache-Control:no-store\n"
-                "Issue: human-readable migration details\n"
-                "Set it explicitly when upgrading.\n\n"
-                "The second paragraph also matters.\n"
-                "BREAKING CHANGE(keycardai-mcp): use the new default.\n"
-                "Reviewed-by: Test <test@example.com>\n"
-                "This line is not part of any footer.\n"
-                "Refs #45\n"
-                "BREAKING-CHANGE: update clients as well.\n"
-                "Refs: AGE-58\n"
-                "Not part of the reference trailer note.\n"
-                "BREAKING CHANGE: migrate the provider credential.\n"
-                "Refs SDK-173\n"
-                "Not part of the unpunctuated Jira reference.\n"
-                "BREAKING CHANGE: regenerate fixtures.\n"
-                "Refs: #41\n"
-                "Not part of the issue reference.\n"
-                "BREAKING CHANGE: close the legacy client.\n"
-                "cLoSeS #123: legacy client\n"
-                "Not part of the closing reference.\n"
-                "BREAKING CHANGE: review the new checklist.\n"
-                "rEfS #42: checklist\n"
-                "Not part of the checklist reference.\n"
-                "BREAKING CHANGE: see the guide.\n"
-                "References #8: migration guide\n"
-                "Not part of the guide reference.\n"
-                "BREAKING CHANGE: migrate your settings.\n\n"
-                "* fix(keycardai-mcp): noise after a blank line\n"
-                "BREAKING CHANGE: update the schema.\n"
-                "- fix(keycardai-mcp): noise after the footer\n"
-                "BREAKING CHANGE: restart the client.\n"
+                "BREAKING CHANGE(keycardai-mcp):   use the new default.\n"
+                "* fix: squash body bullet\n"
                 "---------\n"
+                "https://example.com/migrate\n"
+                "port: 8080\n\n"
+                "This continuation must not render.\n"
+                "BREAKING-CHANGE(keycardai-mcp): regenerate fixtures.\n"
+                "BREAKING CHANGE(other): ignore foreign footer.\n"
                 "Co-authored-by: Test <test@example.com>"
             )
-            repo.commit("feat(keycardai-mcp)!: remove the old client (#44)")
-            repo.commit("fix(keycardai-mcp): restore compatibility (#45)")
+            repo.commit(breaking)
+            repo.commit(f"{regular}\n\nBREAKING CHANGE: ignore unscoped footer.")
+            repo.commit(f"{body_breaking}\n\nfix(keycardai-mcp)!: only a body marker")
             command = [sys.executable, "-m", "commitizen", "changelog", "--dry-run"]
             preview = subprocess.run(
                 command,
@@ -291,44 +264,17 @@ class ChangelogTests(unittest.TestCase):
                 self.assertEqual(
                     first_release.splitlines()[1:],
                     [
-                        "- fix(keycardai-mcp): restore compatibility (#45)",
+                        f"- {regular}",
                         "",
                         heading,
                         "",
-                        "- feat(keycardai-mcp)!: remove the old client (#44)",
-                        "- fix(keycardai-mcp): change the default (#43)",
-                        "",
-                        "  the old default is gone",
-                        "  https://example.com/migrate",
-                        "  port: 8080",
-                        "  client-id:my-client",
-                        "  auth-proxy:8443",
-                        "  Content-Type:application/json",
-                        "  Cache-Control:no-store",
-                        "  Issue: human-readable migration details",
-                        "  Set it explicitly when upgrading.",
-                        "",
-                        "  The second paragraph also matters.",
+                        f"- {body_breaking}",
+                        f"- {breaking}",
+                        f"- {fix}",
                         "",
                         "  use the new default.",
                         "",
-                        "  update clients as well.",
-                        "",
-                        "  migrate the provider credential.",
-                        "",
                         "  regenerate fixtures.",
-                        "",
-                        "  close the legacy client.",
-                        "",
-                        "  review the new checklist.",
-                        "",
-                        "  see the guide.",
-                        "",
-                        "  migrate your settings.",
-                        "",
-                        "  update the schema.",
-                        "",
-                        "  restart the client.",
                     ],
                 )
 

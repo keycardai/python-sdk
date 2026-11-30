@@ -113,7 +113,8 @@ bump_message = "bump: keycardai $current_version → $new_version"
 major_version_zero = true
 
 [tool.commitizen.customize]
-commit_parser = '\A(?:(?=[a-z]+(?:\((?P<scope>[^()\r\n]+)\))?(?P<breaking>!)?:))?(?P<message>[^\r\n]+)(?:\r?\n\r?\n(?P<body>[\s\S]+))?'
+# The breaking group mirrors the bump pattern and MAJOR rules below.
+commit_parser = '\A(?:(?=(?:[^\n]*\n)*(?P<breaking>(?:BREAKING[\- ]CHANGE\(keycardai\)!?:|(?:feat|fix|refactor|perf|revert)\(keycardai\)!:))))?(?P<message>[^\r\n]+)(?:\r?\n\r?\n(?P<body>[\s\S]+))?'
 # Scoped bump detection: without bump_pattern/bump_map commitizen falls back to
 # its default classifier, which matches any `feat(...)!:` regardless of scope.
 changelog_pattern = "^(feat|fix|refactor|perf|test|revert)\\(keycardai\\)(!)?:"
