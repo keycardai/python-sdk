@@ -235,10 +235,19 @@ class ChangelogTests(unittest.TestCase):
                 "port: 8080\n\n"
                 "This continuation must not render.\n"
                 "BREAKING-CHANGE(keycardai-mcp): regenerate fixtures.\n"
-                "BREAKING CHANGE(other): migrate the shared integration.\n"
+                "BREAKING CHANGE(other): migrate the shared integration.\n\n"
                 "Co-authored-by: Test <test@example.com>"
             )
-            repo.commit(f"{breaking}\n\nBREAKING CHANGE: migrate the old client.")
+            repo.commit(
+                f"{breaking}\n\nBREAKING CHANGE: migrate the old client.\n"
+                "BREAKING CHANGE(keycardai-oauth): Client and AsyncClient reject credential=\n"
+                "together with auth=, and a configured credential now authenticates client\n"
+                "credentials, code exchange, refresh and impersonation.\n\n"
+                "Do not include text outside a footer paragraph.\n"
+                "BREAKING CHANGE: update the adapter.\n"
+                "-----\n"
+                "Do not include text after the separator."
+            )
             repo.commit(f"{regular}\n\nBREAKING CHANGE: ignore unscoped footer.")
             repo.commit(f"{body_breaking}\n\nfix(keycardai-mcp)!: only a body marker")
             command = [sys.executable, "-m", "commitizen", "changelog", "--dry-run"]
@@ -272,6 +281,12 @@ class ChangelogTests(unittest.TestCase):
                         f"- {breaking}",
                         "",
                         "  migrate the old client.",
+                        "",
+                        "  Client and AsyncClient reject credential=",
+                        "  together with auth=, and a configured credential now authenticates client",
+                        "  credentials, code exchange, refresh and impersonation.",
+                        "",
+                        "  update the adapter.",
                         f"- {fix}",
                         "",
                         "  use the new default.",
