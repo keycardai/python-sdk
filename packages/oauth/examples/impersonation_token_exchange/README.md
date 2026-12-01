@@ -26,7 +26,7 @@ No browser, no user interaction. Impersonation is forbidden by default. An admin
 
 ## Prerequisites
 
-- Python 3.10+
+- Python 3.11+
 - [uv](https://docs.astral.sh/uv/) installed
 - Access to Keycard Console and a Keycard zone
 

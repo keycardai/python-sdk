@@ -770,7 +770,7 @@ class TestExchangeActor:
             pytest.param(ValueError("source failed"), False, id="plain"),
             pytest.param(TimeoutError("source timed out"), False, id="timeout"),
             pytest.param(
-                asyncio.TimeoutError("source timed out"), False, id="asyncio-timeout"
+                TimeoutError("source timed out"), False, id="asyncio-timeout"
             ),
             pytest.param(
                 httpx.RemoteProtocolError("server disconnected"),

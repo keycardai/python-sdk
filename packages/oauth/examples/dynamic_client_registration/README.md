@@ -57,6 +57,6 @@ Client Secret: Never expires
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.11+
 - keycardai-oauth package
 - Access to a Keycard authorization server

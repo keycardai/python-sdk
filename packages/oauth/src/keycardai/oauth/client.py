@@ -3,7 +3,6 @@
 import asyncio
 import concurrent.futures
 import os
-import sys
 import threading
 import warnings
 from collections.abc import Awaitable, Callable, Coroutine, Iterator
@@ -331,31 +330,13 @@ class _StaticClientAuthentication:
 async def _run_with_timeout(coro: Coroutine[Any, Any, _T], limit: float) -> _T:
     """Run ``coro`` for at most ``limit`` seconds.
 
-    Running out of time raises asyncio.TimeoutError. Cancelling the caller
-    always raises CancelledError, also when ``coro`` finishes at the same
-    moment. asyncio.wait_for on Python 3.10 and 3.11 can return the result
-    instead (CPython gh-86296), so it is not used here.
+    Running out of time raises TimeoutError. Cancelling the caller always
+    raises CancelledError, also when ``coro`` finishes at the same moment.
+    asyncio.wait_for on Python 3.11 can return the result instead (CPython
+    gh-86296), so it is not used here.
     """
-    if sys.version_info >= (3, 11):
-        async with asyncio.timeout(limit):
-            return await coro
-    task = asyncio.ensure_future(coro)
-    try:
-        done, _ = await asyncio.wait({task}, timeout=limit)
-    except asyncio.CancelledError:
-        task.cancel()
-        await asyncio.wait({task})
-        if not task.cancelled():
-            # Mark the exception as retrieved. The cancellation wins.
-            task.exception()
-        raise
-    if task in done:
-        return task.result()
-    task.cancel()
-    await asyncio.wait({task})
-    if not task.cancelled():
-        task.exception()
-    raise asyncio.TimeoutError
+    async with asyncio.timeout(limit):
+        return await coro
 
 
 @dataclass(frozen=True)
@@ -1835,7 +1816,7 @@ class AsyncClient:
 
         try:
             return await _run_with_timeout(run(), limit)
-        except asyncio.TimeoutError as e:
+        except TimeoutError as e:
             raise NetworkError(cause=e, operation=operation, retriable=False) from e
 
     async def request_device_authorization(
@@ -2174,7 +2155,7 @@ class AsyncClient:
                 ),
                 limit,
             )
-        except asyncio.TimeoutError as e:
+        except TimeoutError as e:
             raise NetworkError(e, operation=INTROSPECTION_OPERATION) from e
         check_introspection_auth(client_auth)
         if endpoint is None:

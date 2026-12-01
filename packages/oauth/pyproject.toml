@@ -3,7 +3,7 @@ name = "keycardai-oauth"
 dynamic = ["version"]
 description = "A Python SDK for OAuth 2.0 functionality implementing multiple OAuth 2.0 standards"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Keycard", email = "support@keycard.ai" }]
@@ -19,7 +19,6 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -68,7 +67,7 @@ packages = ["src/keycardai"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = [
@@ -82,6 +81,7 @@ select = [
 ]
 ignore = [
     "E501",  # line too long, we'll handle case by case
+    "UP042", # the public (str, Enum) types keep their str() and format(); StrEnum changes both
 ]
 isort = { combine-as-imports = true, known-first-party = ["keycardai"] }
 

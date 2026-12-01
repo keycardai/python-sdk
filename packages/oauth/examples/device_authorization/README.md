@@ -26,6 +26,6 @@ resource, it refreshes the token for the first resource.
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.11+
 - keycardai-oauth package
 - A Keycard zone with an OAuth client that has the device code grant enabled

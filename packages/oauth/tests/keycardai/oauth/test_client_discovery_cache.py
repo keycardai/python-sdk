@@ -12,7 +12,7 @@ import dataclasses
 import json
 import threading
 import traceback
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import formatdate
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -111,7 +111,7 @@ def test_row_3_expired_reader_cannot_clear_new_delay(clock):
     ],
 )
 def test_row_2_strict_http_dates_and_monotonic_delay(header, valid):
-    wall = datetime(2025, 1, 1, tzinfo=timezone.utc).timestamp()
+    wall = datetime(2025, 1, 1, tzinfo=UTC).timestamp()
     ticks = FakeClock(0)
     retry = MetadataRetryDelay()
     error = OAuthHttpError(429, headers={"retry-after": header})
