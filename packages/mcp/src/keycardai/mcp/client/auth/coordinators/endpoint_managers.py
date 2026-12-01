@@ -169,7 +169,7 @@ class LocalEndpointManager(EndpointManager):
             try:
                 await asyncio.wait_for(self._pending_flows[state].wait(), timeout=300)
                 logger.info(f"Authorization completed for {server_name}")
-            except asyncio.TimeoutError as e:
+            except TimeoutError as e:
                 logger.error("Authorization timed out after 300s")
                 self._pending_flows.pop(state, None)
                 raise TimeoutError(f"Authorization timed out for {server_name}") from e
@@ -186,7 +186,7 @@ class LocalEndpointManager(EndpointManager):
             self._shutdown_event.set()
             try:
                 await asyncio.wait_for(self._server_task, timeout=5.0)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.warning("Local server shutdown timed out")
                 self._server_task.cancel()
             self._server_task = None

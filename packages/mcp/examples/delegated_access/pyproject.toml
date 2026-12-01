@@ -3,7 +3,7 @@ name = "delegated-access-lowlevel-example"
 version = "0.1.0"
 description = "GitHub API integration with Keycard delegated access using the low-level MCP package"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "keycardai-mcp",
     "uvicorn>=0.30.0",

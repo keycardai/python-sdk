@@ -1515,7 +1515,7 @@ Clear boundaries help maintain clean architecture.
 
 ### Code Style
 
-- **Type hints**: Use comprehensive type hints (Python 3.10+)
+- **Type hints**: Use comprehensive type hints (Python 3.11+)
 - **Docstrings**: Google style for all public APIs
 - **Logging**: Use `get_logger(__name__)`, log at appropriate levels
 - **Errors**: Raise specific exceptions (`ClientConfigurationError`, `ToolNotFoundException`)

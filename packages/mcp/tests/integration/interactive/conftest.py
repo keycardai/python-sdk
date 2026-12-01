@@ -200,7 +200,7 @@ class CallbackServerFixture:
                     asyncio.shield(self.server_task),
                     timeout=2.0
                 )
-            except (asyncio.TimeoutError, asyncio.CancelledError):
+            except (TimeoutError, asyncio.CancelledError):
                 # Force cancel if it doesn't stop gracefully
                 if not self.server_task.done():
                     self.server_task.cancel()
