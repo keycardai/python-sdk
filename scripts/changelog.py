@@ -20,9 +20,8 @@ import glob
 import json
 import subprocess
 import sys
-from pathlib import Path
-
 import tomllib
+from pathlib import Path
 
 
 def run_command(cmd: list[str], cwd: str = None) -> tuple[int, str, str]:

@@ -4,7 +4,7 @@ Context for coding agents working in keycardai/python-sdk. CLAUDE.md points here
 
 ## What this repo is
 
-A uv workspace of independently versioned PyPI packages under `packages/`, all in the `keycardai.*` namespace. Python >= 3.10 (CI tests 3.10 through 3.13, subject to each package's minimum). The root `keycardai` project has no source; it only hosts the workspace and shared tool config.
+A uv workspace of independently versioned PyPI packages under `packages/`, all in the `keycardai.*` namespace. Python >= 3.11 (CI tests 3.11 through 3.13). The root `keycardai` project has no source; it only hosts the workspace and shared tool config.
 
 Packages (dependency direction in parentheses):
 
@@ -55,7 +55,7 @@ Other PR checks:
 - `langchain-version-matrix`: langchain at lowest-direct floors, a customer pin set, and an mcp 1.x/2.x resolution check.
 - Coverage gates are per package in `justfile` (oauth 70, starlette 55, mcp 60, fastmcp 60, a2a 55, langchain/temporal/pydantic-ai/hermes 85). mcp headroom is thin; add tests rather than lowering a gate.
 
-Style: ruff (`E,W,F,I,B,C4,UP`), line length 88, target py310. Typecheck covers `src/` only.
+Style: ruff (`E,W,F,I,B,C4,UP`), line length 88, target py311. Typecheck covers `src/` only.
 
 ## Commits and releases
 
