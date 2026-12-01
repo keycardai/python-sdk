@@ -8,7 +8,7 @@ delegated OAuth 2.0 token exchange (RFC 8693) for downstream API calls.
 
 ## Prerequisites
 
-- Python 3.10+
+- Python 3.11+
 - [uv](https://docs.astral.sh/uv/)
 - A Keycard zone with a confidential application credential
 
