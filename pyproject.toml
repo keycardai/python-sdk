@@ -3,7 +3,7 @@ name = "keycardai"
 dynamic = ["version"]
 description = "Keycard Python SDK - A workspace for Keycard service packages"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [
     { name = "Keycard", email = "support@keycardai.com" }
@@ -14,7 +14,6 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
 
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Software Development :: Libraries :: Python Modules",
@@ -37,7 +36,7 @@ dev = [
     "black>=26.10.1",
     "isort>=5.13.2",
     "ruff>=0.12.10",
-    "pre-commit>=4.3.0; python_version >= '3.11'",
+    "pre-commit>=4.3.0",
     "commitizen>=3.29.0",
 ]
 
@@ -143,7 +142,7 @@ dev = [
     "pytest>=8.4.1",
     "pytest-asyncio>=1.1.0",
     "ruff>=0.12.10",
-    "pre-commit>=4.3.0; python_version >= '3.11'",
+    "pre-commit>=4.3.0",
     "commitizen>=3.29.0",
     "httpx>=0.28.1",
     # Exact pin: ty is pre-1.0 and its rule set moves weekly. Bump deliberately.
@@ -157,7 +156,7 @@ packages = ["src/keycardai"]
 # Development tools configuration
 [tool.black]
 line-length = 88
-target-version = ["py310", "py311", "py312"]
+target-version = ["py311", "py312"]
 include = '\.pyi?$'
 extend-exclude = '''
 /(
@@ -190,7 +189,7 @@ root = [
 ]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 88
 
 [tool.ruff.lint]
