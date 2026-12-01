@@ -769,7 +769,9 @@ async def test_row_41_empty_socket_option_falls_back_to_env(short_tmp, agent_ser
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "invalid", [b"\xff", b"\xc3", b"\xed\xa0\x80"], ids=["ff", "truncated", "surrogate"]
+    "invalid",
+    [b"\xff", b"\xc3", b"\xed\xa0\x80", b"\\ud800"],
+    ids=["ff", "truncated", "surrogate", "escaped-surrogate"],
 )
 async def test_row_44_token_not_utf8(invalid):
     content = b'{"token": "secret' + invalid + b'value"}'

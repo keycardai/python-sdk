@@ -408,6 +408,9 @@ class AgentTokenSource:
         # Authorization header, where a control character splits or ends it.
         if _has_control_character(token):
             raise AgentResponseError("token contains a control character")
+        # A JSON escape such as \ud800 decodes from valid UTF-8 bytes.
+        if _has_surrogate(token):
+            raise AgentResponseError("token is not valid UTF-8")
 
         expires_in = None
         expires_at = body.get("expiresAt")
@@ -436,6 +439,16 @@ class AgentTokenSource:
 def _has_control_character(value: str) -> bool:
     """A C0 control or DEL, any of which splits or ends an HTTP header value."""
     return any(c < " " or c == "\x7f" for c in value)
+
+
+def _has_surrogate(value: str) -> bool:
+    """A surrogate code point, which UTF-8 cannot encode.
+
+    Checked rather than caught: the UnicodeEncodeError would hold the value.
+    Every surrogate in a str is unpaired, since a decoded pair is one code
+    point.
+    """
+    return any("\ud800" <= c <= "\udfff" for c in value)
 
 
 async def _read_prefix(response: httpx.Response, limit: int) -> bytes:
