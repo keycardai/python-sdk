@@ -3,7 +3,7 @@ name = "background-agent-example"
 version = "0.1.0"
 description = "A background LangChain agent acting as itself, with credentials brokered by Keycard"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "keycardai-langchain",
     "langchain-anthropic>=1.0",

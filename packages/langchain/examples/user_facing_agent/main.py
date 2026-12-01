@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import os
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from langchain.agents import create_agent
@@ -46,7 +46,7 @@ def list_events(days_ahead: int = 0) -> str:
     if access.has_resource_error(CALENDAR):
         return f"Calendar access not granted: {access.get_resource_error(CALENDAR)}"
 
-    day = datetime.now(timezone.utc) + timedelta(days=days_ahead)
+    day = datetime.now(UTC) + timedelta(days=days_ahead)
     start = day.replace(hour=0, minute=0, second=0, microsecond=0)
     response = _http.get(
         f"{CALENDAR}/calendars/primary/events",
