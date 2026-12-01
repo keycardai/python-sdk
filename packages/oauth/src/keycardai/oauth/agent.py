@@ -15,7 +15,6 @@ Spec: keycard-sdk-spec, specs/delegated-access/local-agent-token-source.md.
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import math
 import os
@@ -30,6 +29,7 @@ from typing import Protocol, runtime_checkable
 
 import httpx
 
+from ._origin import DEFAULT_PORTS, http_origin, is_loopback
 from .exceptions import ConfigError, NetworkError, OAuthError, OAuthHttpError
 from .types.models import TokenResponse
 from .types.oauth import TokenType
@@ -580,7 +580,7 @@ class ResourceTransport(httpx.Auth):
     async def async_auth_flow(
         self, request: httpx.Request
     ) -> AsyncGenerator[httpx.Request, httpx.Response]:
-        if _http_origin(request.url) != self._origin:
+        if http_origin(request.url) != self._origin:
             yield request
             return
         token = await self.source.resource_token(self.resource, self.scopes)
@@ -597,46 +597,19 @@ class ResourceTransport(httpx.Auth):
         yield request  # pragma: no cover
 
 
-_DEFAULT_PORTS = {"http": 80, "https": 443}
-
-
-def _http_origin(url: httpx.URL) -> tuple[str, str, int | None]:
-    # httpx already lowercases the scheme and host and drops a port equal to
-    # the scheme's default; filling the default in keeps an absent port and
-    # a default one equal even where httpx keeps it.
-    return url.scheme, url.host, url.port or _DEFAULT_PORTS.get(url.scheme)
-
-
 def _resource_origin(resource: str) -> tuple[str, str, int | None]:
     try:
         url = httpx.URL(resource)
     except httpx.InvalidURL:
         url = None
-    if url is None or url.scheme not in _DEFAULT_PORTS or not url.host:
+    if url is None or url.scheme not in DEFAULT_PORTS or not url.host:
         raise ConfigError(
             "ResourceTransport requires a resource that is an https or http URL "
             "with a host"
         )
-    if url.scheme == "http" and not _is_loopback(url.host):
+    if url.scheme == "http" and not is_loopback(url.host):
         raise ConfigError(
             "ResourceTransport refuses an http resource whose host is not "
             "loopback; use https"
         )
-    return _http_origin(url)
-
-
-def _is_loopback(host: str) -> bool:
-    """``localhost``, ``127.0.0.0/8`` or ``::1``, as Credential Placement lists.
-
-    Compared explicitly rather than with ``is_loopback``, which also accepts
-    an IPv4-mapped address such as ``::ffff:127.0.0.1`` that the list omits.
-    """
-    if host == "localhost":
-        return True
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    if address.version == 4:
-        return address in ipaddress.ip_network("127.0.0.0/8")
-    return address == ipaddress.ip_address("::1")
+    return http_origin(url)
