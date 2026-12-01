@@ -863,7 +863,7 @@ async def test_row_35_resource_transport_attaches_bearer():
     auth = ResourceTransport(source, RESOURCE, ["read"])
 
     async with httpx.AsyncClient(transport=server.transport(), auth=auth) as client:
-        response = await client.get("https://elsewhere.example.net/items")
+        response = await client.get("https://api.example.com/items")
 
     assert response.json() == {"authorization": "Bearer tok-123"}
     # The bound resource, not one derived from the request URL.
@@ -919,6 +919,147 @@ async def test_row_38_existing_authorization_is_replaced_and_caller_headers_unto
     assert response.json() == {"authorization": "Bearer tok-123"}
     assert server.requests[0].headers.get_list("Authorization") == ["Bearer tok-123"]
     assert caller_headers == {"Authorization": "Bearer stale"}
+
+
+@pytest.mark.asyncio
+async def test_row_45_origin_compares_without_case_or_default_port():
+    source = _StubSource()
+    server = _Resource()
+    auth = ResourceTransport(source, "https://API.example")
+
+    async with httpx.AsyncClient(transport=server.transport(), auth=auth) as client:
+        await client.get("https://api.example/x")
+        await client.get("https://api.example:443/y")
+
+    assert [r.headers.get("Authorization") for r in server.requests] == [
+        "Bearer tok-123",
+        "Bearer tok-123",
+    ]
+    # The resource is passed through as given, not normalized.
+    assert source.asked == [("https://API.example", []), ("https://API.example", [])]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url",
+    ["https://other.example/x", "http://api.example/x", "https://api.example:8443/x"],
+)
+async def test_row_46_other_origin_is_sent_unchanged(url):
+    source = _StubSource()
+    server = _Resource()
+    auth = ResourceTransport(source, "https://api.example")
+
+    async with httpx.AsyncClient(transport=server.transport(), auth=auth) as client:
+        await client.get(url, headers={"Authorization": "Bearer app"})
+
+    assert server.requests[0].headers.get_list("Authorization") == ["Bearer app"]
+    assert source.asked == []
+
+
+@pytest.mark.parametrize(
+    "resource",
+    ["http://api.example", "http://[::ffff:127.0.0.1]", "http://localhost.example"],
+)
+def test_row_47_http_resource_off_loopback_is_a_config_error(resource):
+    source = _StubSource()
+
+    with pytest.raises(ConfigError, match="loopback"):
+        ResourceTransport(source, resource)
+
+    assert source.asked == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("resource", "url"),
+    [
+        ("http://localhost:8080", "http://localhost:8080/x"),
+        ("http://127.0.0.1", "http://127.0.0.1/x"),
+        ("http://127.1.2.3", "http://127.1.2.3/x"),
+        ("http://[::1]:3000", "http://[::1]:3000/x"),
+    ],
+)
+async def test_row_48_http_loopback_resource(resource, url):
+    server = _Resource()
+    auth = ResourceTransport(_StubSource(), resource)
+
+    async with httpx.AsyncClient(transport=server.transport(), auth=auth) as client:
+        await client.get(url)
+
+    assert server.requests[0].headers.get("Authorization") == "Bearer tok-123"
+
+
+@pytest.mark.parametrize(
+    "resource",
+    ["urn:example:api", "api.example", "ftp://api.example", "https://", "http://[::1"],
+)
+def test_row_49_resource_without_an_http_origin_is_a_config_error(resource):
+    with pytest.raises(ConfigError, match="https or http URL"):
+        ResourceTransport(_StubSource(), resource)
+
+
+@pytest.mark.asyncio
+async def test_row_50_duplicate_authorization_headers_end_as_one():
+    server = _Resource()
+    auth = ResourceTransport(_StubSource(), RESOURCE)
+
+    async with httpx.AsyncClient(transport=server.transport(), auth=auth) as client:
+        await client.get(
+            "https://api.example.com/items",
+            headers=[("Authorization", "Bearer a"), ("Authorization", "Bearer b")],
+        )
+
+    assert server.requests[0].headers.get_list("Authorization") == ["Bearer tok-123"]
+
+
+def _redirecting(location: str, requests: list[httpx.Request]) -> httpx.MockTransport:
+    def handle(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"Location": location})
+        return httpx.Response(200)
+
+    return httpx.MockTransport(handle)
+
+
+@pytest.mark.asyncio
+async def test_row_51_redirect_to_another_origin_drops_the_token():
+    requests: list[httpx.Request] = []
+    transport = _redirecting("https://other.example/x", requests)
+    auth = ResourceTransport(_StubSource(), RESOURCE)
+
+    async with httpx.AsyncClient(
+        transport=transport, auth=auth, follow_redirects=True
+    ) as client:
+        await client.get("https://api.example.com/start")
+
+    assert [str(r.url) for r in requests] == [
+        "https://api.example.com/start",
+        "https://other.example/x",
+    ]
+    assert requests[0].headers.get("Authorization") == "Bearer tok-123"
+    assert "Authorization" not in requests[1].headers
+
+
+@pytest.mark.asyncio
+async def test_row_52_redirect_within_the_origin_keeps_the_token():
+    requests: list[httpx.Request] = []
+    transport = _redirecting("/elsewhere", requests)
+    auth = ResourceTransport(_StubSource(), RESOURCE)
+
+    async with httpx.AsyncClient(
+        transport=transport, auth=auth, follow_redirects=True
+    ) as client:
+        await client.get("https://api.example.com/start")
+
+    assert [str(r.url) for r in requests] == [
+        "https://api.example.com/start",
+        "https://api.example.com/elsewhere",
+    ]
+    assert [r.headers.get("Authorization") for r in requests] == [
+        "Bearer tok-123",
+        "Bearer tok-123",
+    ]
 
 
 def test_resource_transport_refuses_a_sync_client():

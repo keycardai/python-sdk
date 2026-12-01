@@ -15,6 +15,7 @@ Spec: keycard-sdk-spec, specs/delegated-access/local-agent-token-source.md.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import math
 import os
@@ -537,11 +538,23 @@ class ResourceTransport(httpx.Auth):
     though in httpx terms it is an ``httpx.Auth``, passed as ``auth=``, not an
     ``httpx`` transport. It binds one source to one resource and
     its scopes and never derives a resource from the request URL; a client
-    calling several resources uses one instance per resource. Each request
-    gets ``Authorization: Bearer <token>``, replacing any existing value.
-    Errors from the source propagate unwrapped, so the ``is_*`` predicates
-    apply, and the request is not sent. No timeout is added: obtaining the
-    token can block on a human.
+    calling several resources uses one instance per resource.
+
+    It follows Credential Placement's origin rule. ``resource`` must be an
+    ``https`` URL, or an ``http`` URL on a loopback host (``localhost``,
+    ``127.0.0.0/8`` or ``::1``), else ConfigError. A request to the
+    resource's origin (scheme, host and port) gets
+    ``Authorization: Bearer <token>``, replacing every existing value. A
+    request to any other origin is sent unchanged, and the source is not
+    called for it, so no human is prompted for it. Errors from the source
+    propagate unwrapped, so the ``is_*`` predicates apply, and the request
+    is not sent. No timeout is added: obtaining the token can block on a
+    human.
+
+    httpx follows redirects inside the auth flow, so a hop never passes
+    through it. httpx removes ``Authorization`` from a hop to another
+    origin, except from ``http`` to ``https`` on the same host and default
+    port, which keeps it; only a loopback ``http`` resource can reach that.
 
     Works with ``httpx.AsyncClient`` only. A synchronous ``httpx.Client``
     raises ConfigError rather than sending the request unauthenticated.
@@ -559,6 +572,7 @@ class ResourceTransport(httpx.Auth):
             raise ConfigError("ResourceTransport requires a resource")
         if isinstance(scopes, str):
             raise ConfigError("scopes must be a list of strings, not a string")
+        self._origin = _resource_origin(resource)
         self.source = source
         self.resource = resource
         self.scopes = list(scopes or ())
@@ -566,7 +580,11 @@ class ResourceTransport(httpx.Auth):
     async def async_auth_flow(
         self, request: httpx.Request
     ) -> AsyncGenerator[httpx.Request, httpx.Response]:
+        if _http_origin(request.url) != self._origin:
+            yield request
+            return
         token = await self.source.resource_token(self.resource, self.scopes)
+        # Headers.__setitem__ removes every other Authorization header.
         request.headers["Authorization"] = f"Bearer {token.access_token}"
         yield request
 
@@ -577,3 +595,48 @@ class ResourceTransport(httpx.Auth):
         # which would send it unauthenticated.
         raise ConfigError("ResourceTransport requires httpx.AsyncClient")
         yield request  # pragma: no cover
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _http_origin(url: httpx.URL) -> tuple[str, str, int | None]:
+    # httpx already lowercases the scheme and host and drops a port equal to
+    # the scheme's default; filling the default in keeps an absent port and
+    # a default one equal even where httpx keeps it.
+    return url.scheme, url.host, url.port or _DEFAULT_PORTS.get(url.scheme)
+
+
+def _resource_origin(resource: str) -> tuple[str, str, int | None]:
+    try:
+        url = httpx.URL(resource)
+    except httpx.InvalidURL:
+        url = None
+    if url is None or url.scheme not in _DEFAULT_PORTS or not url.host:
+        raise ConfigError(
+            "ResourceTransport requires a resource that is an https or http URL "
+            "with a host"
+        )
+    if url.scheme == "http" and not _is_loopback(url.host):
+        raise ConfigError(
+            "ResourceTransport refuses an http resource whose host is not "
+            "loopback; use https"
+        )
+    return _http_origin(url)
+
+
+def _is_loopback(host: str) -> bool:
+    """``localhost``, ``127.0.0.0/8`` or ``::1``, as Credential Placement lists.
+
+    Compared explicitly rather than with ``is_loopback``, which also accepts
+    an IPv4-mapped address such as ``::ffff:127.0.0.1`` that the list omits.
+    """
+    if host == "localhost":
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if address.version == 4:
+        return address in ipaddress.ip_network("127.0.0.0/8")
+    return address == ipaddress.ip_address("::1")

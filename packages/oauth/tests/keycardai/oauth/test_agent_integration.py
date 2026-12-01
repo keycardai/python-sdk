@@ -31,7 +31,9 @@ from keycardai.oauth import (
     is_declined,
 )
 
-RESOURCE = "https://api.example.com"
+# Loopback http, so the resource server on a Unix socket can stand at the
+# resource's origin without TLS.
+RESOURCE = "http://localhost:8080"
 ORG = "org-1"
 ZONE = "zone-a"
 KNOWN_APPS = {"incident-digest"}
@@ -86,7 +88,7 @@ class _ResourceServer:
     def client(self, auth: httpx.Auth) -> httpx.AsyncClient:
         return httpx.AsyncClient(
             transport=httpx.AsyncHTTPTransport(uds=self.path),
-            base_url="http://resource",
+            base_url=RESOURCE,
             auth=auth,
         )
 

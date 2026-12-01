@@ -692,7 +692,8 @@ source = AgentTokenSource(workload="my-agent")
 
 token = await source.resource_token("https://api.example.com", ["read"])
 
-# Or attach a token to every request an httpx.AsyncClient sends:
+# Or attach a token to each request an httpx.AsyncClient sends to the
+# resource's origin; a request to any other origin is sent without it:
 auth = ResourceTransport(source, "https://api.example.com", ["read"])
 async with httpx.AsyncClient(auth=auth) as client:
     response = await client.get("https://api.example.com/items")

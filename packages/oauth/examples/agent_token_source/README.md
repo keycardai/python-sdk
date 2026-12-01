@@ -42,7 +42,8 @@ Optional:
 - `SCOPES`: comma-separated scopes to request
 - `KEYCARD_APP_ID`: identifier of a Keycard application in the zone, as set on
   the application; the prompt shows it marked self-asserted
-- `CALL_URL`: a URL on the resource to GET with the token attached
+- `CALL_URL`: a URL at `RESOURCE`'s origin to GET with the token attached; a
+  URL at another origin is sent without it
 
 ## Requirements
 

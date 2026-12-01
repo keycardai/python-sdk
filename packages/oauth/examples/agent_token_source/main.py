@@ -24,7 +24,7 @@ Environment:
     KEYCARD_ORG     org id, for the multi-zone daemon
     KEYCARD_ZONE    zone id, for the multi-zone daemon
     KEYCARD_APP_ID  the application this example says it acts for
-    CALL_URL        a URL on the resource to GET with the token attached
+    CALL_URL        a URL at RESOURCE's origin to GET with the token attached
 """
 
 import asyncio
@@ -85,7 +85,11 @@ async def main() -> int:
         # The agent caches the token, so this second request is answered
         # without another prompt. The client's timeout bounds the GET, not
         # the wait for the token.
-        auth = ResourceTransport(source, resource, scopes)
+        try:
+            auth = ResourceTransport(source, resource, scopes)
+        except ConfigError as err:
+            print(err)
+            return 1
         async with httpx.AsyncClient(auth=auth) as client:
             response = await client.get(call)
         print(f"GET {call} -> {response.status_code}")
