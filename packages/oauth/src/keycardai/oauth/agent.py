@@ -308,9 +308,10 @@ class AgentTokenSource:
         ``resource`` and each scope are sent exactly as given.
 
         Raises:
-            ConfigError: ``resource`` is empty, ``org`` or ``zone`` contains
-                a control character or a non-ASCII character, or the default
-                socket cannot be located.
+            ConfigError: ``resource`` is empty, ``resource``, a scope,
+                ``workload`` or ``app_id`` holds a lone surrogate, ``org`` or
+                ``zone`` contains a control character or a non-ASCII
+                character, or the default socket cannot be located.
             NetworkError: The socket cannot be reached, or the connection
                 failed mid-request. The message names the socket and how it
                 was chosen.
@@ -323,6 +324,16 @@ class AgentTokenSource:
             raise ConfigError("resource is required")
         if isinstance(scopes, str):
             raise ConfigError("scopes must be a list of strings, not a string")
+        # The JSON body is encoded as UTF-8, which would otherwise raise a
+        # UnicodeEncodeError from inside the request.
+        for name, value in (
+            ("resource", resource),
+            *(("scopes", s) for s in scopes or ()),
+            ("workload", self.workload),
+            ("app_id", self.app_id),
+        ):
+            if isinstance(value, str) and _has_surrogate(value):
+                raise ConfigError(f"{name} contains a lone surrogate")
         for name, value in (("org", self.org), ("zone", self.zone)):
             if _has_control_character(value):
                 raise ConfigError(f"{name} contains a control character")

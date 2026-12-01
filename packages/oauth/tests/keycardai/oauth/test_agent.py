@@ -137,12 +137,26 @@ async def test_row_42_control_character_in_tenant_header(field, bad):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("field", ["org", "zone"])
-@pytest.mark.parametrize("bad", ["café", "a\u00a0b", "a\u2028"], ids=repr)
+@pytest.mark.parametrize("bad", ["café", "a\u00a0b", "a\u2028", "a\ud800"], ids=repr)
 async def test_tenant_header_with_a_non_ascii_character_is_a_config_error(field, bad):
     source = AgentTokenSource(socket="/unused.sock", _transport=_never_dialled(), **{field: bad})
 
     with pytest.raises(ConfigError, match=f"{field} contains a non-ASCII"):
         await source.resource_token(RESOURCE)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["resource", "scopes", "workload", "app_id"])
+async def test_lone_surrogate_in_a_request_field_is_a_config_error(field):
+    source_kwargs = {field: "a\ud800"} if field in ("workload", "app_id") else {}
+    source = AgentTokenSource(
+        socket="/unused.sock", _transport=_never_dialled(), **source_kwargs
+    )
+    resource = "https://api.example.com/\udfff" if field == "resource" else RESOURCE
+    scopes = ["read", "\ud800"] if field == "scopes" else None
+
+    with pytest.raises(ConfigError, match=f"{field} contains a lone surrogate"):
+        await source.resource_token(resource, scopes)
 
 
 @pytest.mark.asyncio
