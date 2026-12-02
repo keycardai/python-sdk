@@ -1,3 +1,6 @@
+## 0.48.0-keycardai-oauth (2026-12-02)
+- feat(keycardai-oauth): get resource tokens from the local Keycard agent (#435)
+
 ## 0.47.0-keycardai-oauth (2026-11-26)
 
 
