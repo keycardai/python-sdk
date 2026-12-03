@@ -454,11 +454,15 @@ class BackgroundWorkflow:
         )
 
 
-@pytest.mark.parametrize(
-    "session_ended",
-    [pytest.param(False, id="row-62"), pytest.param(True, id="row-63")],
-)
-async def test_background_session_provider(temporal_env, monkeypatch, session_ended):
+async def test_row_62_provider_token_is_exchanged(temporal_env, monkeypatch):
+    await assert_background_session_provider(temporal_env, monkeypatch, False)
+
+
+async def test_row_63_provider_failure_is_not_retried(temporal_env, monkeypatch):
+    await assert_background_session_provider(temporal_env, monkeypatch, True)
+
+
+async def assert_background_session_provider(temporal_env, monkeypatch, session_ended):
     events = []
 
     class ExchangeOnlyClient:
