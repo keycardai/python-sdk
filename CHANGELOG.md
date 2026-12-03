@@ -1,3 +1,6 @@
+## 0.4.0-keycardai (2026-12-03)
+- feat(keycardai): require Python 3.11 or later, dropping 3.10 (#557)
+
 ## 0.3.0-keycardai (2026-06-10)
 
 
