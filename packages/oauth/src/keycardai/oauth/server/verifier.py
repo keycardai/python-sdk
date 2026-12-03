@@ -311,16 +311,15 @@ class TokenVerifier:
     ) -> JWKSKey:
         """Get the verification key for the token, with caching and de-dup.
 
-        Keys are cached per ``(issuer, kid)`` so two issuers that happen to
-        share a ``kid`` cannot collide. Concurrent cold-cache lookups for the
-        same key share a single in-flight resolution, so a burst of requests
-        triggers one discovery and one JWKS fetch rather than a thundering herd.
+        Keys are cached by issuer, kid, and algorithm so neither separate issuers
+        nor different algorithms sharing a kid can collide. Concurrent cold-cache
+        lookups for the same key share a single in-flight resolution.
         """
         kid, algorithm = self._get_kid_and_algorithm(token)
 
         # Single-zone mode can use a zone-prefixed JWKS URI for the same issuer.
         jwks_zone = zone_id if zone_id and not self.enable_multi_zone else None
-        cache_key = dumps((issuer, kid, jwks_zone))
+        cache_key = dumps((issuer, kid, algorithm, jwks_zone))
         cached_key = self._jwks_cache.get_key(cache_key)
         if cached_key is not None:
             return cached_key
@@ -368,7 +367,7 @@ class TokenVerifier:
         if zone_id and not self.enable_multi_zone:
             jwks_uri = self._get_zone_jwks_uri(jwks_uri, zone_id)
 
-        verification_key = await self._key_from_jwks(kid, jwks_uri)
+        verification_key = await self._key_from_jwks(kid, jwks_uri, algorithm)
 
         self._jwks_cache.set_key(cache_key, verification_key, algorithm)
         cached_key = self._jwks_cache.get_key(cache_key)
@@ -376,7 +375,9 @@ class TokenVerifier:
             raise CacheError("Failed to cache verification key")
         return cached_key
 
-    async def _key_from_jwks(self, kid: str, jwks_uri: str) -> str:
+    async def _key_from_jwks(
+        self, kid: str, jwks_uri: str, alg: str | None = None
+    ) -> str:
         """Select ``kid`` from the cached key set, fetching only when allowed."""
         now = time.monotonic()
         cached = self._jwks_sets.get(jwks_uri)
@@ -385,12 +386,12 @@ class TokenVerifier:
             cached = None
         if cached is not None:
             try:
-                return select_jwks_key(cached.keys, kid)
+                return select_jwks_key(cached.keys, kid, alg)
             except JWKSKeyNotFoundError:
                 if now - cached.fetched_at < self.jwks_refetch_cooldown:
                     raise
         keys = await asyncio.shield(self._fetch_jwks_shared(jwks_uri))
-        return select_jwks_key(keys, kid)
+        return select_jwks_key(keys, kid, alg)
 
     def _fetch_jwks_shared(self, jwks_uri: str) -> asyncio.Future:
         """One in-flight JWKS fetch per jwks_uri, whatever kid each caller wants."""

@@ -579,8 +579,10 @@ async def fetch_jwks(
         raise JWKSFetchError(f"Failed to fetch JWKS: {e}", cause=e) from e
 
 
-def select_jwks_key(keys: list[dict[str, Any]], kid: str | None) -> str:
-    """Select the key for ``kid`` from a JWKS ``keys`` list, as PEM.
+def select_jwks_key(
+    keys: list[dict[str, Any]], kid: str | None, alg: str | None = None
+) -> str:
+    """Select a key as PEM, matching ``alg`` when looking up a ``kid``.
 
     Raises:
         JWKSKeyNotFoundError: If no key matches, or no ``kid`` was given and the
@@ -590,8 +592,18 @@ def select_jwks_key(keys: list[dict[str, Any]], kid: str | None) -> str:
         raise JWKSKeyNotFoundError("No keys found in JWKS")
     if kid:
         for key_data in keys:
-            if key_data.get("kid") == kid:
+            try:
+                if key_data.get("kid") != kid:
+                    continue
+                if (
+                    alg is not None
+                    and key_data.get("kty") != _key_type_for_algorithm(alg)
+                ):
+                    continue
                 return _jwk_to_pem(import_key(key_data))
+            except Exception:
+                # Import and PEM conversion can fail outside joserfc's error hierarchy.
+                continue
         raise JWKSKeyNotFoundError(f"Key ID '{kid}' not found")
     if len(keys) == 1:
         return _jwk_to_pem(import_key(keys[0]))

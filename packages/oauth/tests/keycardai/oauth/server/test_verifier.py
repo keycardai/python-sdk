@@ -9,7 +9,7 @@ from urllib.parse import unquote
 import httpx
 import pytest
 from joserfc import jwt as jose_jwt
-from joserfc.jwk import RSAKey
+from joserfc.jwk import ECKey, RSAKey
 
 from keycardai.oauth.exceptions import InvalidTokenError, OAuthHttpError
 from keycardai.oauth.http._transports import HttpxAsyncTransport, HttpxTransport
@@ -1032,7 +1032,7 @@ class TestTokenVerifierInflightDedup:
 
         call_count = 0
 
-        async def slow_key_from_jwks(self, kid, jwks_uri):
+        async def slow_key_from_jwks(self, kid, jwks_uri, alg):
             nonlocal call_count
             call_count += 1
             await asyncio.sleep(0.05)
@@ -1084,7 +1084,7 @@ class TestZoneJwksUri:
         )
         seen: dict[str, str] = {}
 
-        async def fake_key_from_jwks(self, kid, jwks_uri):
+        async def fake_key_from_jwks(self, kid, jwks_uri, alg):
             seen["jwks_uri"] = jwks_uri
             return jwks_uri
 
@@ -1426,3 +1426,155 @@ class TestJwksRefetchCooldown:
 
     def test_default_cooldown_is_thirty_seconds(self):
         assert self._verifier().jwks_refetch_cooldown == 30.0
+
+
+class TestJwksUnsupportedKeyTypes:
+    """Rows 21 to 23a of the JWKS caching spec (spec-version 7): entries the SDK
+    cannot use are skipped when the set is read and never fail the fetch, and a
+    kid that names only a skipped entry is key-not-found (SDK-190)."""
+
+    JWKS_URI = "https://example.com/.well-known/jwks.json"
+    ISSUER = "https://example.com"
+    AKP_K2 = {
+        "kty": "AKP",
+        "alg": "ML-DSA-44",
+        "kid": "k2",
+        "pub": "dGVzdC1tbC1kc2EtcHVibGljLWtleQ",
+    }
+
+    @staticmethod
+    def _rsa(kid: str) -> tuple[RSAKey, dict]:
+        key = RSAKey.generate_key(2048)
+        data = key.as_dict(private=False)
+        data["kid"] = kid
+        return key, data
+
+    def _verifier(self) -> TokenVerifier:
+        return TokenVerifier(
+            issuer=self.ISSUER, audience=self.ISSUER, jwks_uri=self.JWKS_URI
+        )
+
+    @staticmethod
+    def _fetch(keys):
+        calls = []
+
+        async def fetch_jwks(jwks_uri, timeout=None):
+            calls.append(jwks_uri)
+            return keys
+
+        return fetch_jwks, calls
+
+    @pytest.mark.asyncio
+    async def test_row_21_rsa_key_beside_akp_key_is_found(self):
+        key, k1 = self._rsa("k1")
+        fetch_jwks, calls = self._fetch([k1, self.AKP_K2])
+        verifier = self._verifier()
+        with patch("keycardai.oauth.server.verifier.fetch_jwks", side_effect=fetch_jwks):
+            pem = await verifier._key_from_jwks("k1", self.JWKS_URI)
+        assert pem == key.as_pem(private=False).decode("utf-8")
+        assert len(calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_row_22_akp_kid_is_key_not_found(self):
+        from keycardai.oauth.exceptions import JWKSKeyNotFoundError
+
+        _, k1 = self._rsa("k1")
+        fetch_jwks, calls = self._fetch([k1, self.AKP_K2])
+        verifier = self._verifier()
+        with patch("keycardai.oauth.server.verifier.fetch_jwks", side_effect=fetch_jwks):
+            with pytest.raises(JWKSKeyNotFoundError):
+                await verifier._key_from_jwks("k2", self.JWKS_URI)
+            # The fetch succeeded and the set is kept, so k1 resolves from it.
+            await verifier._key_from_jwks("k1", self.JWKS_URI)
+        assert len(calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_row_22_token_naming_akp_kid_is_key_not_found(self):
+        from keycardai.oauth.exceptions import JWKSKeyNotFoundError
+
+        key, k1 = self._rsa("k1")
+        fetch_jwks, _ = self._fetch([k1, self.AKP_K2])
+        verifier = self._verifier()
+        now = int(time.time())
+        token = jose_jwt.encode(
+            {"alg": "RS256", "kid": "k2"},
+            {
+                "iss": self.ISSUER,
+                "aud": self.ISSUER,
+                "sub": "user",
+                "client_id": "client-1",
+                "iat": now,
+                "exp": now + 60,
+            },
+            key,
+        )
+        # The starlette bearer backend maps JWKSKeyNotFoundError to a 401
+        # invalid_token; fetch and discovery errors map to a 503.
+        with patch("keycardai.oauth.server.verifier.fetch_jwks", side_effect=fetch_jwks):
+            with pytest.raises(JWKSKeyNotFoundError):
+                await verifier.verify_token(token)
+
+    @pytest.mark.asyncio
+    async def test_row_23_unusable_entries_do_not_hide_rsa_key(self):
+        from joserfc.jwk import OKPKey
+
+        from keycardai.oauth.exceptions import JWKSKeyNotFoundError
+
+        key, k1 = self._rsa("k1")
+        okp = OKPKey.generate_key("Ed25519").as_dict(private=False)
+        okp["kid"] = "okp"
+        _, rsa_missing_n = self._rsa("no-n")
+        del rsa_missing_n["n"]
+        keys = [{"kty": "XYZ", "kid": "xyz"}, okp, rsa_missing_n, k1]
+        fetch_jwks, calls = self._fetch(keys)
+        verifier = self._verifier()
+        with patch("keycardai.oauth.server.verifier.fetch_jwks", side_effect=fetch_jwks):
+            pem = await verifier._key_from_jwks("k1", self.JWKS_URI)
+            for kid in ("xyz", "no-n"):
+                with pytest.raises(JWKSKeyNotFoundError):
+                    await verifier._key_from_jwks(kid, self.JWKS_URI)
+        assert pem == key.as_pem(private=False).decode("utf-8")
+        assert len(calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_row_23a_unusable_entry_does_not_hide_rsa_key_with_same_kid(self):
+        key, k1 = self._rsa("k1")
+        fetch_jwks, calls = self._fetch([{**self.AKP_K2, "kid": "k1"}, k1])
+        verifier = self._verifier()
+        with patch("keycardai.oauth.server.verifier.fetch_jwks", side_effect=fetch_jwks):
+            pem = await verifier._key_from_jwks("k1", self.JWKS_URI)
+        assert pem == key.as_pem(private=False).decode("utf-8")
+        assert calls == [self.JWKS_URI]
+
+    @pytest.mark.asyncio
+    async def test_row_23a_key_type_matches_token_algorithm_for_shared_kid(self):
+        rsa, k1 = self._rsa("k1")
+        ec = ECKey.generate_key("P-256")
+        ec_jwk = {**ec.as_dict(private=False), "kid": "k1"}
+        fetch_jwks, calls = self._fetch([ec_jwk, k1])
+        verifier = TokenVerifier(
+            issuer=self.ISSUER,
+            audience=self.ISSUER,
+            jwks_uri=self.JWKS_URI,
+            allowed_algorithms=["RS256", "ES256"],
+        )
+        rs_token = jose_jwt.encode({"alg": "RS256", "kid": "k1"}, {}, rsa)
+        es_token = jose_jwt.encode({"alg": "ES256", "kid": "k1"}, {}, ec)
+        with patch("keycardai.oauth.server.verifier.fetch_jwks", side_effect=fetch_jwks):
+            rs_key = await verifier._get_verification_key(rs_token, issuer=self.ISSUER)
+            es_key = await verifier._get_verification_key(es_token, issuer=self.ISSUER)
+        assert rs_key.key == rsa.as_pem(private=False).decode("utf-8")
+        assert rs_key.algorithm == "RS256"
+        assert es_key.key == ec.as_pem(private=False).decode("utf-8")
+        assert es_key.algorithm == "ES256"
+        assert calls == [self.JWKS_URI]
+
+    @pytest.mark.asyncio
+    async def test_row_23a_malformed_rsa_modulus_does_not_hide_rsa_key(self):
+        key, k1 = self._rsa("k1")
+        fetch_jwks, calls = self._fetch([{**k1, "n": "a"}, k1])
+        verifier = self._verifier()
+        with patch("keycardai.oauth.server.verifier.fetch_jwks", side_effect=fetch_jwks):
+            pem = await verifier._key_from_jwks("k1", self.JWKS_URI)
+        assert pem == key.as_pem(private=False).decode("utf-8")
+        assert calls == [self.JWKS_URI]
