@@ -4,7 +4,7 @@ Context for coding agents working in keycardai/python-sdk. CLAUDE.md points here
 
 ## What this repo is
 
-A uv workspace of independently versioned PyPI packages under `packages/`, all in the `keycardai.*` namespace. Python >= 3.10 (CI tests 3.10 through 3.13, subject to each package's minimum). The root `keycardai` project has no source; it only hosts the workspace and shared tool config.
+A uv workspace of independently versioned PyPI packages under `packages/`, all in the `keycardai.*` namespace. Python >= 3.11 (CI tests 3.11 through 3.13). The root `keycardai` project has no source; it only hosts the workspace and shared tool config.
 
 Packages (dependency direction in parentheses):
 

@@ -71,7 +71,7 @@ These packages are on different major versions: keycardai-mcp is on 2.x and the 
 
 Security fixes land on the latest published release of each package. We do not backport to earlier minors or majors, with one exception: keycardai-mcp 1.x, which pairs with mcp 1.x, also gets security fixes from the release/mcp-v1 maintenance line described in [MCP_RELEASES.md](MCP_RELEASES.md). If you are pinned to an older release and cannot move, say so in your report and we will discuss options with you.
 
-Python 3.10 and later are supported, per each package's requires-python (keycardai-pydantic-ai and keycardai-hermes require 3.11 or later). Reports against unsupported Python versions are welcome but will be fixed on a supported version.
+Python 3.11 and later are supported, per each package's requires-python. Reports against unsupported Python versions are welcome but will be fixed on a supported version.
 
 Note that our dependency constraints on pydantic and httpx carry no upper bound, so a breaking or vulnerable upstream release can reach a user without a change on our side. Reports about that exposure are in scope.
 

@@ -6,7 +6,7 @@ This guide covers development workflows, architecture decisions, and contributio
 
 ### Prerequisites
 
-- Python 3.10 or higher
+- Python 3.11 or higher
 - [uv](https://docs.astral.sh/uv/) package manager
 - [just](https://github.com/casey/just) task runner (optional, for convenience commands)
 
