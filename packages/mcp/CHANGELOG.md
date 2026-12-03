@@ -1,3 +1,6 @@
+## 2.5.1-keycardai-mcp (2026-12-03)
+- fix(keycardai-mcp): import validate_credential from the public keycardai-starlette API (#589)
+
 ## 2.5.0-keycardai-mcp (2026-12-03)
 - feat(keycardai-mcp): add opt-in token introspection to AuthProvider (#584)
 
