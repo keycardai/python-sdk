@@ -29,8 +29,9 @@ import temporalio.client
 import temporalio.converter
 import temporalio.worker
 from temporalio import activity, workflow
-from temporalio.client import Client
+from temporalio.client import Client, WorkflowFailureError
 from temporalio.common import RetryPolicy
+from temporalio.exceptions import ActivityError, ApplicationError, RetryState
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
@@ -438,3 +439,82 @@ async def test_provider_context_matches_the_running_activity(temporal_env, monke
     assert context.activity_type == "two_resource_obo" == info["activity_type"]
     assert context.attempt == 1 == info["attempt"]
     assert context.resources == (RESOURCE, SECOND_RESOURCE)
+
+
+@workflow.defn
+class BackgroundWorkflow:
+    @workflow.run
+    async def run(self, approver_id: str) -> str:
+        return await workflow.execute_activity(
+            "background_activity",
+            approver_id,
+            start_to_close_timeout=timedelta(seconds=10),
+            retry_policy=RetryPolicy(maximum_attempts=2),
+            result_type=str,
+        )
+
+
+@pytest.mark.parametrize(
+    "session_ended",
+    [pytest.param(False, id="row-62"), pytest.param(True, id="row-63")],
+)
+async def test_background_session_provider(temporal_env, monkeypatch, session_ended):
+    events = []
+
+    class ExchangeOnlyClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def exchange_token(self, request):
+            events.append(("exchange", request.subject_token, request.resource))
+            return SimpleNamespace(access_token=TOKEN)
+
+    async def background_provider(approver_id: str) -> str:
+        events.append(("provider", approver_id, activity.info().attempt))
+        if session_ended:
+            raise ApplicationError(
+                "Background session ended", type="invalid_grant", non_retryable=True
+            )
+        return "refreshed-session-token"
+
+    @grant(RESOURCE, subject_from="approver_id")
+    @activity.defn
+    async def background_activity(approver_id: str) -> str:
+        events.append(("body", approver_id))
+        assert access().access_token == TOKEN
+        return approver_id
+
+    monkeypatch.setattr(kt, "AsyncClient", ExchangeOnlyClient)
+    task_queue = f"keycard-background-{uuid.uuid4()}"
+    interceptor = KeycardInterceptor(
+        "https://zone.test",
+        application_credential=ClientSecret(("worker-id", "worker-secret")),
+        subject_token_provider=background_provider,
+    )
+    async with Worker(
+        temporal_env.client,
+        task_queue=task_queue,
+        workflows=[BackgroundWorkflow],
+        activities=[background_activity],
+        interceptors=[interceptor],
+    ):
+        handle = await temporal_env.client.start_workflow(
+            BackgroundWorkflow.run, "alice", id=task_queue, task_queue=task_queue
+        )
+        if session_ended:
+            with pytest.raises(WorkflowFailureError) as failure:
+                await handle.result()
+            cause = failure.value.cause
+            assert isinstance(cause, ActivityError)
+            assert cause.retry_state == RetryState.NON_RETRYABLE_FAILURE
+            assert isinstance(cause.cause, ApplicationError)
+            assert cause.cause.type == "invalid_grant"
+            assert cause.cause.non_retryable
+            assert events == [("provider", "alice", 1)]
+        else:
+            assert await handle.result() == "alice"
+            assert events == [
+                ("provider", "alice", 1),
+                ("exchange", "refreshed-session-token", RESOURCE),
+                ("body", "alice"),
+            ]
