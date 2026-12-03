@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
-from keycardai.oauth import AsyncClient
+from keycardai.oauth import AsyncClient, build_authorize_url
 from keycardai.oauth.exceptions import (
     AuthorizationDeniedError,
     ConfigError,
@@ -761,6 +761,144 @@ def _wire_client(transport: AsyncMock) -> AsyncClient:
         endpoints=Endpoints(token=TOKEN_ENDPOINT),
         config=ClientConfig(enable_metadata_discovery=False, auto_register_client=False),
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("endpoint_query", "scope_options", "expected"),
+    [
+        ("", {"scopes": ["openid", "offline_access"]}, ["openid offline_access"]),
+        ("?scope=openid%20offline_access", {"scopes": ["openid"]}, ["openid"]),
+        ("", {}, None),
+        ("?scope=openid%20offline_access", {}, ["openid offline_access"]),
+    ],
+)
+async def test_row_36_authorize_and_begin_scope(endpoint_query, scope_options, expected):
+    metadata = AuthorizationServerMetadata(
+        issuer="https://auth.example.com",
+        authorization_endpoint=f"https://auth.example.com/authorize{endpoint_query}",
+    )
+    redirect_uri = "https://app.example.com/callback"
+    scopes = scope_options.get("scopes")
+    url = build_authorize_url(
+        metadata.authorization_endpoint,
+        client_id="my-app",
+        redirect_uri=redirect_uri,
+        pkce=PKCEGenerator().generate_pkce_pair(),
+        scope=" ".join(scopes) if scopes else None,
+    )
+    flow = await begin_authorization(
+        metadata=metadata, client_id="my-app", redirect_uri=redirect_uri, **scope_options
+    )
+    for authorize_url in (url, flow.url):
+        assert parse_qs(urlsplit(authorize_url).query, keep_blank_values=True).get(
+            "scope"
+        ) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("response_scope", "refresh_token", "expected"),
+    [
+        ("openid offline_access", None, ["openid", "offline_access"]),
+        ("openid", "rt", ["openid"]),
+        (None, "rt", None),
+    ],
+)
+async def test_row_36_complete_reports_only_granted_scope(
+    monkeypatch, response_scope, refresh_token, expected
+):
+    metadata = AuthorizationServerMetadata(
+        issuer="https://auth.example.com",
+        authorization_endpoint="https://auth.example.com/authorize",
+        token_endpoint=TOKEN_ENDPOINT,
+    )
+    redirect_uri = "https://app.example.com/callback"
+    flow = await begin_authorization(
+        metadata=metadata, client_id="my-app", redirect_uri=redirect_uri,
+        scopes=["openid", "offline_access"],
+    )
+    transport = _token_transport()
+    body = {"access_token": "at"}
+    if response_scope is not None:
+        body["scope"] = response_scope
+    if refresh_token is not None:
+        body["refresh_token"] = refresh_token
+    transport.request_raw.return_value = HttpResponse(
+        status=200, headers={}, body=json.dumps(body).encode()
+    )
+    monkeypatch.setattr(
+        "keycardai.oauth.pkce.web.AsyncClient", lambda **kwargs: _wire_client(transport)
+    )
+
+    result = await complete_authorization(
+        metadata=metadata,
+        client_id="my-app",
+        redirect_uri=redirect_uri,
+        state=flow.state,
+        code_verifier=flow.code_verifier,
+        callback_params={"code": "code", "state": flow.state},
+    )
+
+    assert result.scope == expected
+    assert result.refresh_token == refresh_token
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("scope_options", "prior_scope", "expected"),
+    [
+        ({"scopes": ["offline_access"]}, "openid", ["offline_access"]),
+        ({"scopes": ["openid", "offline_access"]}, "offline_access", ["openid offline_access"]),
+        ({"scopes": []}, "offline_access", None),
+        ({}, "offline_access", None),
+    ],
+)
+async def test_row_37_refresh_leaves_omitted_scope_unset(
+    monkeypatch, scope_options, prior_scope, expected
+):
+    metadata = AuthorizationServerMetadata(
+        issuer="https://auth.example.com", token_endpoint=TOKEN_ENDPOINT
+    )
+    transport = _token_transport()
+    transport.request_raw.side_effect = [
+        HttpResponse(
+            status=200,
+            headers={},
+            body=json.dumps(
+                {"access_token": "at", "refresh_token": "rt", "scope": prior_scope}
+            ).encode(),
+        ),
+        HttpResponse(
+            status=200, headers={},
+            body=b'{"access_token":"renewed","refresh_token":"rotated"}',
+        ),
+    ]
+    monkeypatch.setattr(
+        "keycardai.oauth.pkce.web.AsyncClient", lambda **kwargs: _wire_client(transport)
+    )
+    grant = await complete_authorization(
+        metadata=metadata,
+        client_id="my-app",
+        redirect_uri="https://app.example.com/callback",
+        state="state",
+        code_verifier="verifier",
+        callback_params={"code": "code", "state": "state"},
+    )
+    assert grant.scope == [prior_scope]
+
+    result = await refresh_authorization(
+        metadata=metadata, client_id="my-app", refresh_token=grant.refresh_token,
+        **scope_options,
+    )
+
+    [_, refresh_call] = transport.request_raw.call_args_list
+    assert parse_qs(refresh_call.args[0].body.decode(), keep_blank_values=True).get(
+        "scope"
+    ) == expected
+    assert result.access_token == "renewed"
+    assert result.refresh_token == "rotated"
+    assert result.scope is None
 
 
 @pytest.mark.asyncio
