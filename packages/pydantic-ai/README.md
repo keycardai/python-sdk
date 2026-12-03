@@ -139,6 +139,20 @@ while isinstance(result.output, DeferredToolRequests):
 | `sign_in_required` (`reason`: `missing_identity` or `subject_token_expired`) | no identity on the run, or its subject token has expired | identity is re-resolved, then the exchange runs |
 | `authorization_required` (`resources`, `errors`) | identity present and valid, grant missing | the exchange is retried |
 
+Set `background=True` to include `background: true` in sign-in metadata.
+The host requests `offline_access` at sign-in, including any sign-in it does
+before the run. Use the grant for a background run only if its sign-in
+response scope includes `offline_access`, regardless of refresh token
+presence. If approval is missing, surface `background_access_not_granted`
+without resuming or prompting again for that attempt.
+
+Refresh the approved session before the identity expires, on a schedule or
+before each run. Supply the refreshed identity through deps or the context
+read by `identity_from`. A callable fallback applies only when that context
+has no identity. Keep the stored approval on successful refresh. When the
+background session ends, stop supplying that identity and sign the user in
+again.
+
 The payload is the same shape keycardai-langchain puts in its interrupt, so one
 host renders both. The tool body never runs before the pause resolves. An
 approved resume re-acquires once; if the grant is still missing the call ends

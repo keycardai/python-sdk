@@ -348,6 +348,72 @@ async def test_ungranted_resource_pauses_with_authorization_payload():
     assert TOOL_BODY_RUNS == []
 
 
+async def assert_background_sign_in_payload(background, expired):
+    stub = StubExchangeClient()
+    options = {} if background is None else {"background": background}
+    agent = make_agent(
+        grant_with(stub, sign_in_url="https://zone/sign-in", **options),
+        output_type=[str, DeferredToolRequests],
+    )
+    deps = Access.on_behalf_of(jwt_with_exp(time.time() - 60)) if expired else None
+    result = await agent.run("go", deps=deps)
+    assert isinstance(result.output, DeferredToolRequests)
+    payload = result.output.metadata["call-0"]
+    assert payload["type"] == "sign_in_required"
+    assert payload["reason"] == (
+        "subject_token_expired" if expired else "missing_identity"
+    )
+    if background is True:
+        assert payload["background"] is True
+    else:
+        assert "background" not in payload
+    assert stub.exchange_calls == [] and TOOL_BODY_RUNS == []
+
+
+@pytest.mark.parametrize("expired", [False, True])
+async def test_row_55_background_sign_in_payload(expired):
+    await assert_background_sign_in_payload(True, expired)
+
+
+@pytest.mark.parametrize("background", [False, None])
+@pytest.mark.parametrize("expired", [False, True])
+async def test_row_56_sign_in_payload_omits_background(background, expired):
+    await assert_background_sign_in_payload(background, expired)
+
+
+async def test_row_57_background_does_not_change_error_or_consent_routing():
+    stub = StubExchangeClient()
+    agent = make_agent(grant_with(stub, background=True))
+    result = await agent.run("go", deps=None)
+    assert "GLOBAL_ERROR" in result.output and stub.exchange_calls == []
+
+    TOOL_BODY_RUNS.clear()
+    stub.granted = False
+    agent = consent_agent(stub, background=True, sign_in_url="https://zone/sign-in")
+    result = await agent.run("go", deps=Access.on_behalf_of("tok"))
+    payload = result.output.metadata["call-0"]
+    assert payload["type"] == "authorization_required"
+    assert "background" not in payload
+    assert TOOL_BODY_RUNS == []
+
+
+async def test_row_58_background_sign_in_on_follow_up_call():
+    stub = StubExchangeClient()
+    agent = make_agent(
+        grant_with(stub, sign_in_url="https://zone/sign-in", background=True),
+        output_type=[str, DeferredToolRequests],
+    )
+    first = await agent.run("go", deps=Access.on_behalf_of("tok"))
+    assert first.output == f"obo-tok-for-{RESOURCE}"
+
+    result = await agent.run("go", deps=None)
+    assert isinstance(result.output, DeferredToolRequests)
+    payload = result.output.metadata["call-0"]
+    assert payload["type"] == "sign_in_required"
+    assert payload["background"] is True
+    assert len(stub.exchange_calls) == 1 and TOOL_BODY_RUNS == [RESOURCE]
+
+
 async def test_approved_resume_reacquires_and_runs_the_tool():
     stub = StubExchangeClient()
     stub.granted = False
@@ -405,6 +471,25 @@ async def test_defer_on_auth_false_fails_the_call_with_the_url_instead_of_pausin
     result = await agent.run("go", deps=None)
     assert isinstance(result.output, str) and "https://zone/sign-in" in result.output
     assert TOOL_BODY_RUNS == []
+
+
+@pytest.mark.parametrize("expired", [False, True])
+async def test_row_55_background_sign_in_fallback(expired):
+    stub = StubExchangeClient()
+    deps = Access.on_behalf_of(jwt_with_exp(time.time() - 60)) if expired else None
+
+    async def output(**options):
+        agent = make_agent(
+            grant_with(
+                stub, sign_in_url="https://zone/sign-in", defer_on_auth=False, **options
+            )
+        )
+        return (await agent.run("go", deps=deps)).output
+
+    default = await output()
+    assert "background:" not in default
+    assert await output(background=False) == default
+    assert await output(background=True) == f"{default}\nbackground: true"
 
 
 # Approval-gated tools (SDK-85): the framework asks for its approval before
