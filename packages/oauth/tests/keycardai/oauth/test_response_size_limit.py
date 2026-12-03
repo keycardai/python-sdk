@@ -12,7 +12,7 @@ import gzip
 import json
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import patch
 
@@ -45,7 +45,7 @@ from keycardai.oauth.utils.jwt import fetch_jwks
 
 class _FakeClock(Clock):
     def __init__(self) -> None:
-        self.current = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        self.current = datetime(2026, 1, 1, tzinfo=UTC)
         self.sleeps: list[float] = []
 
     def now(self) -> datetime:

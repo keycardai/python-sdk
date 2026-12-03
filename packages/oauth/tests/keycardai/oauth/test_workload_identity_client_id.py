@@ -10,7 +10,7 @@ browser, no callback listener, and the credential's source is not called.
 import json
 import re
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -104,7 +104,7 @@ DEVICE_AUTHORIZATION = DeviceAuthorization(
     user_code="UC",
     verification_uri=f"{ISSUER}/device",
     expires_in=600,
-    expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+    expires_at=datetime.now(UTC) + timedelta(days=1),
 )
 
 Entry = Callable[[Harness, WorkloadIdentity], Awaitable]

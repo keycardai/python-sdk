@@ -12,7 +12,7 @@ import dataclasses
 import json
 import re
 import warnings
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs
 
 import httpx
@@ -47,7 +47,7 @@ DEVICE_ENDPOINT = "https://zone.example.com/oauth/device_authorization"
 TOKEN_ENDPOINT = "https://zone.example.com/oauth/token"
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
-T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
+T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
 pytestmark = pytest.mark.asyncio
 
@@ -1101,7 +1101,7 @@ async def test_timeout_bounds_the_credential_and_the_request_together(
 @pytest.mark.parametrize(
     "error",
     [
-        pytest.param(asyncio.TimeoutError("token source timed out"), id="TimeoutError"),
+        pytest.param(TimeoutError("token source timed out"), id="TimeoutError"),
         pytest.param(NetworkError(OSError("token source unreachable")), id="NetworkError"),
     ],
 )
@@ -1626,7 +1626,7 @@ class BlockingCredential(FakeCredential):
 
 
 # The bounded call finishes in the same event loop step as the cancellation.
-# asyncio.wait_for on Python 3.10 and 3.11 returns the result then, and the
+# asyncio.wait_for on Python 3.11 returns the result then, and the
 # loop polls again (CPython gh-86296). The cancellation must win.
 @pytest.mark.parametrize("blocked", ["credential", "request"])
 async def test_row_20_cancelled_as_the_bounded_call_finishes(blocked):
@@ -1648,9 +1648,8 @@ async def test_row_20_cancelled_as_the_bounded_call_finishes(blocked):
 
     with pytest.raises(asyncio.CancelledError):
         await task
-    # On Python 3.11 and later the cancellation can end the blocked step
-    # before it returns. On 3.10 the step finishes first. Either way the
-    # loop never polls a second time.
+    # The cancellation can end the blocked step before it returns, or the
+    # step finishes first. Either way the loop never polls a second time.
     assert len(credential.calls) <= 1
     assert len(transport.requests) <= 1
 
@@ -1717,7 +1716,7 @@ class FailingCredential(FakeCredential):
             id="row-27-network-error-from-the-credential",
         ),
         pytest.param(
-            asyncio.TimeoutError("token source timed out"),
+            TimeoutError("token source timed out"),
             id="row-27-timeout-error-from-the-credential",
         ),
     ],

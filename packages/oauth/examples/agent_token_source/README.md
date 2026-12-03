@@ -47,6 +47,6 @@ Optional:
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.11+
 - The Keycard CLI, signed in to a zone where `RESOURCE` is registered
 - A host that can show the approval prompt

@@ -23,7 +23,7 @@ import sys
 import time
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from enum import Enum
 from typing import Protocol, runtime_checkable
 
@@ -527,7 +527,7 @@ def _parse_rfc3339(value: object) -> tuple[int, int]:
         raise AgentResponseError(
             f"expiresAt {value!r} is not an RFC 3339 timestamp"
         ) from None
-    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    epoch = datetime(1970, 1, 1, tzinfo=UTC)
     return (when - epoch) // timedelta(seconds=1), int((fraction or "0").ljust(9, "0"))
 
 
