@@ -1,3 +1,6 @@
+## 2.4.0-keycardai-mcp (2026-12-03)
+- feat(keycardai-mcp): require Python 3.11 or later, dropping 3.10 (#565)
+
 ## 2.3.12-keycardai-mcp (2026-11-26)
 
 
