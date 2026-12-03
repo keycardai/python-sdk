@@ -360,7 +360,9 @@ def assert_background_sign_in_payload(background: bool | None, expired: bool) ->
     )
     payload = result["__interrupt__"][0].value
     assert payload["type"] == "sign_in_required"
-    assert payload["reason"] == ("subject_token_expired" if expired else "missing_identity")
+    assert payload["reason"] == (
+        "subject_token_expired" if expired else "missing_identity"
+    )
     if background is True:
         assert payload["background"] is True
     else:
@@ -698,6 +700,25 @@ def test_sign_in_falls_back_to_tool_output_without_a_checkpointer() -> None:
         "url": SIGN_IN_URL,
     }
     assert not stub.exchange_calls
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_row_69_background_sign_in_fallback(expired: bool) -> None:
+    identity = _expired_identity(StubExchangeClient()) if expired else None
+    url = {"sign_in_url": SIGN_IN_URL}
+    default = fallback_agent(StubExchangeClient(), **url).invoke(
+        PROMPT, context=identity
+    )
+    disabled = fallback_agent(StubExchangeClient(), background=False, **url).invoke(
+        PROMPT, context=identity
+    )
+    enabled = fallback_agent(StubExchangeClient(), background=True, **url).invoke(
+        PROMPT, context=identity
+    )
+    content = last_tool_message(default).content
+    assert "background:" not in content
+    assert last_tool_message(disabled).content == content
+    assert last_tool_message(enabled).content == f"{content}\nbackground: true"
 
 
 def test_consent_falls_back_to_tool_output_without_a_checkpointer() -> None:
