@@ -107,7 +107,7 @@ class AuthCompletionSubscriber:
         try:
             await asyncio.wait_for(self.event.wait(), timeout=timeout)
             return True
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return False
 
 
@@ -1095,7 +1095,7 @@ class TestSubscriberNotifyPattern:
                 try:
                     await asyncio.wait_for(self.event.wait(), timeout=timeout)
                     return True
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     return False
 
         subscriber = MetadataCapturingSubscriber()
@@ -1281,7 +1281,7 @@ class TestSubscriberNotifyPattern:
                 try:
                     await asyncio.wait_for(self.event.wait(), timeout=timeout)
                     return True
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     return False
 
         retry_handler = RetryHandler()
@@ -1480,7 +1480,7 @@ class TestSubscriberNotifyPattern:
                         timeout=timeout
                     )
                     return True
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     return False
 
         tracker = ConcurrentAuthTracker()
