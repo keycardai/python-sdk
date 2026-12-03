@@ -37,6 +37,7 @@ from keycardai.oauth.types.models import (
     JsonWebKeySet,
     TokenExchangeRequest,
 )
+from keycardai.starlette.middleware._introspection import validate_credential
 
 from ..exceptions import MissingContextError
 from ..routers.metadata import protected_mcp_router
@@ -122,6 +123,9 @@ class AuthProvider:
         client_factory: ClientFactory | None = None,
         enable_dynamic_client_registration: bool | None = None,
         application_credential: ApplicationCredential | None = None,
+        *,
+        introspect: bool = False,
+        introspection_timeout: float = 10.0,
     ):
         """Initialize the Keycard auth provider.
 
@@ -146,6 +150,9 @@ class AuthProvider:
             application_credential: Workload credential provider for token exchange. Use ClientSecret
                                 for Keycard-issued credentials, WebIdentity for private key JWT,
                                 or None for basic token exchange without client authentication.
+                                Also used for introspection when enabled.
+            introspect: Check the status of each locally verified token after scope validation.
+            introspection_timeout: Bound each status check, including discovery, in seconds.
         """
         # Discover configuration from environment variables with explicit parameters taking priority
         zone_url = zone_url or os.getenv("KEYCARD_ZONE_URL")
@@ -187,6 +194,14 @@ class AuthProvider:
 
         # Initialize application credential provider with automatic discovery
         self.application_credential = self._discover_application_credential(application_credential)
+        self.introspect = introspect
+        self.introspection_timeout = introspection_timeout
+        if introspect:
+            validate_credential(
+                self.application_credential,
+                multi_zone=self.enable_multi_zone,
+                timeout=introspection_timeout,
+            )
 
         # Get the auth strategy for the HTTP client doing the token exchange
         if self.application_credential is not None:
@@ -727,7 +742,10 @@ class AuthProvider:
             mcp_app=mcp_app,
             verifier=self.get_token_verifier(),
             enable_multi_zone=self.enable_multi_zone,
-            jwks=self.jwks
+            jwks=self.jwks,
+            introspect=self.introspect,
+            credential=self.application_credential,
+            introspection_timeout=self.introspection_timeout,
         )
 
     def app(self, mcp_app: MCPServer, middleware: list[Middleware] | None = None) -> ASGIApp:

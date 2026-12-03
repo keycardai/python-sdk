@@ -28,6 +28,10 @@ def protected_mcp_router(
     verifier: TokenVerifier,
     enable_multi_zone: bool = False,
     jwks: JsonWebKeySet | None = None,
+    *,
+    introspect: bool = False,
+    credential: object | None = None,
+    introspection_timeout: float = 10.0,
 ) -> Sequence[BaseRoute]:
     """Backward-compatible wrapper that accepts ``mcp_app`` kwarg.
 
@@ -45,6 +49,9 @@ def protected_mcp_router(
         enable_multi_zone=enable_multi_zone,
         jwks=jwks,
         require_authentication=True,
+        introspect=introspect,
+        credential=credential,
+        introspection_timeout=introspection_timeout,
     )
 
 
