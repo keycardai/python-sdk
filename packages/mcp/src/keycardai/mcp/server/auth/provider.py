@@ -37,7 +37,7 @@ from keycardai.oauth.types.models import (
     JsonWebKeySet,
     TokenExchangeRequest,
 )
-from keycardai.starlette.middleware._introspection import validate_credential
+from keycardai.starlette.middleware import validate_credential
 
 from ..exceptions import MissingContextError
 from ..routers.metadata import protected_mcp_router
