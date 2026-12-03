@@ -11,7 +11,7 @@ import gzip
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -408,7 +408,7 @@ async def test_row_25_expiry_in_the_past():
 
 @pytest.mark.asyncio
 async def test_row_26_nanosecond_expiry_against_injected_clock():
-    now = datetime(2030, 6, 1, 12, 0, 0, tzinfo=timezone.utc).timestamp()
+    now = datetime(2030, 6, 1, 12, 0, 0, tzinfo=UTC).timestamp()
     agent = _Agent(_issued(expiresAt="2030-06-01T13:00:00.999999999Z"))
 
     token = await agent.source(clock=lambda: now).resource_token(RESOURCE)
@@ -433,7 +433,7 @@ async def test_row_26_nanosecond_expiry_against_injected_clock():
     ],
 )
 async def test_rfc3339_forms(stamp, elapsed, want):
-    now = datetime(2030, 6, 1, 12, 0, 0, tzinfo=timezone.utc).timestamp() + elapsed
+    now = datetime(2030, 6, 1, 12, 0, 0, tzinfo=UTC).timestamp() + elapsed
 
     token = await _Agent(_issued(expiresAt=stamp)).source(
         clock=lambda: now

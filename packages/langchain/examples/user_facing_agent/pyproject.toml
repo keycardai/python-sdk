@@ -3,7 +3,7 @@ name = "user-facing-agent-example"
 version = "0.1.0"
 description = "A user-facing LangChain agent acting on behalf of the caller, with consent pauses via LangGraph interrupts"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "keycardai-langchain",
     "langchain-anthropic>=1.0",

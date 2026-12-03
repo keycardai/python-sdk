@@ -7,7 +7,7 @@ import re
 import threading
 import time
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Generic, TypeVar
 
 from .exceptions import OAuthError, OAuthHttpError
@@ -54,14 +54,14 @@ def _http_date(value: str, now: float) -> float | None:
         month = _MONTHS.index(fields["month"]) + 1
         day = int(fields["day"])
         if index == 1:
-            current = datetime.fromtimestamp(now, timezone.utc)
+            current = datetime.fromtimestamp(now, UTC)
             limit = current.year + 50
             year += (limit - year) // 100 * 100
             if (year, month, day, hour, minute, second) > (
                 limit, current.month, current.day, current.hour, current.minute, current.second
             ):
                 year -= 100
-        date = datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
+        date = datetime(year, month, day, hour, minute, second, tzinfo=UTC)
         weekday = _WEEKDAYS[date.weekday()]
         if fields["weekday"] == (weekday if index == 1 else weekday[:3]):
             return date.timestamp()

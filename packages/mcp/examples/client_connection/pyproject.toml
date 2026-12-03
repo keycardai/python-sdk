@@ -3,7 +3,7 @@ name = "client-connection-example"
 version = "0.1.0"
 description = "MCP client connection example with Keycard OAuth authentication"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "keycardai-mcp",
     "uvicorn>=0.30.0",

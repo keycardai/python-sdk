@@ -3,7 +3,7 @@ name = "web-authorization-code-flow"
 version = "0.1.0"
 description = "Web-app authorization-code flow example"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "keycardai-oauth",
 ]

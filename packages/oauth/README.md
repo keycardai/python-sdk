@@ -4,7 +4,7 @@ A comprehensive Python SDK for OAuth 2.0 functionality implementing multiple OAu
 
 ## Requirements
 
-- **Python 3.10 or greater**
+- **Python 3.11 or greater**
 - Virtual environment (recommended)
 
 ## Setup Guide
