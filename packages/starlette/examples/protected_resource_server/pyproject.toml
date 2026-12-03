@@ -2,7 +2,7 @@
 name = "protected-resource-server"
 version = "0.1.0"
 description = "FastAPI protected resource server using keycardai-starlette with @requires and @auth.grant"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "keycardai-starlette",
     "fastapi>=0.116.0",
