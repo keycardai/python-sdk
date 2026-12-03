@@ -1,4 +1,4 @@
-import asyncio
+import inspect
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
@@ -594,8 +594,12 @@ class Session:
                 f"'{type(self).__name__}' object has no attribute '{name}'"
             ) from None
 
-        # If it's a coroutine function, wrap it to check connection state
-        if callable(attr) and asyncio.iscoroutinefunction(attr):
+        # If it's a coroutine function, wrap it to check connection state.
+        # Unwrap decorators so Python 3.11 detects wrapped async methods.
+        if callable(attr) and (
+            inspect.iscoroutinefunction(attr)
+            or inspect.iscoroutinefunction(inspect.unwrap(attr))
+        ):
             async def wrapped(*args, **kwargs):
                 if not self._connected:
                     raise RuntimeError(
