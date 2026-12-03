@@ -100,6 +100,37 @@ uvicorn server:app
 
 ### 🎉 Your MCP server is now protected with Keycard authentication! 🎉
 
+### Check Token Status on Each Request
+
+Token introspection is off by default. Set `introspect=True` to check whether
+each locally verified token is still active, including after session revocation:
+
+```python
+from keycardai.mcp.server.auth import AuthProvider, ClientSecret
+
+auth_provider = AuthProvider(
+    zone_url="https://your-zone.keycard.cloud",
+    audience="https://api.example.com/mcp",
+    application_credential=ClientSecret(("your_client_id", "your_client_secret")),
+    introspect=True,
+    introspection_timeout=2.0,  # Optional. Defaults to 10.0 seconds.
+)
+```
+
+Introspection reuses `application_credential` (explicit or discovered). It must
+support client authentication and belong to the Application that owns the
+server's Resource. Multi-zone servers need credentials keyed by issuer.
+Missing credentials, credentials without client authentication, and non-zone-keyed
+credentials in multi-zone mode fail at construction.
+
+When introspection is enabled, a locally verified token missing a required scope
+receives HTTP 403 without an introspection request. The server otherwise checks
+token status on every request that passes local verification and does not cache
+the result. Active tokens reach the handler; inactive tokens receive HTTP 401
+with an `invalid_token` challenge. If the status check fails, the server returns
+HTTP 503 with `{"error":"temporarily_unavailable"}` and no `WWW-Authenticate`
+header.
+
 ## Features
 
 - ✅ **OAuth 2.0 Authentication**: Secure your MCP server with industry-standard OAuth flows
