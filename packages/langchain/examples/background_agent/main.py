@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 from langchain.agents import create_agent
@@ -53,7 +53,7 @@ def list_open_pull_requests() -> str:
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     report: dict[str, list[dict] | str] = {}
     for repo in REPOS:
         response = _http.get(
