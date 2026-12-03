@@ -360,7 +360,9 @@ async def assert_background_sign_in_payload(background, expired):
     assert isinstance(result.output, DeferredToolRequests)
     payload = result.output.metadata["call-0"]
     assert payload["type"] == "sign_in_required"
-    assert payload["reason"] == ("subject_token_expired" if expired else "missing_identity")
+    assert payload["reason"] == (
+        "subject_token_expired" if expired else "missing_identity"
+    )
     if background is True:
         assert payload["background"] is True
     else:
@@ -469,6 +471,25 @@ async def test_defer_on_auth_false_fails_the_call_with_the_url_instead_of_pausin
     result = await agent.run("go", deps=None)
     assert isinstance(result.output, str) and "https://zone/sign-in" in result.output
     assert TOOL_BODY_RUNS == []
+
+
+@pytest.mark.parametrize("expired", [False, True])
+async def test_row_55_background_sign_in_fallback(expired):
+    stub = StubExchangeClient()
+    deps = Access.on_behalf_of(jwt_with_exp(time.time() - 60)) if expired else None
+
+    async def output(**options):
+        agent = make_agent(
+            grant_with(
+                stub, sign_in_url="https://zone/sign-in", defer_on_auth=False, **options
+            )
+        )
+        return (await agent.run("go", deps=deps)).output
+
+    default = await output()
+    assert "background:" not in default
+    assert await output(background=False) == default
+    assert await output(background=True) == f"{default}\nbackground: true"
 
 
 # Approval-gated tools (SDK-85): the framework asks for its approval before
