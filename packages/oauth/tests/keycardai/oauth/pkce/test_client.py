@@ -344,6 +344,38 @@ def _http_client_mock(json_bodies: list[dict]) -> MagicMock:
     return mock
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("endpoint_query", "scope_options", "expected"),
+    [
+        ("", {"scopes": ["openid", "offline_access"]}, ["openid offline_access"]),
+        ("?scope=openid%20offline_access", {"scopes": ["openid"]}, ["openid"]),
+        ("", {}, None),
+        ("?scope=openid%20offline_access", {}, ["openid offline_access"]),
+    ],
+)
+async def test_row_36_authenticate_scope(monkeypatch, endpoint_query, scope_options, expected):
+    _patch_callback_and_browser(monkeypatch, code="code")
+    browser = MagicMock()
+    monkeypatch.setattr("keycardai.oauth.pkce.client.webbrowser.open", browser)
+    monkeypatch.setattr(
+        "keycardai.oauth.pkce.client.AsyncClient",
+        _async_client_factory(
+            endpoints=MagicMock(
+                authorize=f"https://auth.example.com/authorize{endpoint_query}",
+                token="https://auth.example.com/token",
+            ),
+            exchange_response=TokenResponse(access_token="at", token_type="Bearer"),
+        ),
+    )
+
+    await authenticate(issuer="https://auth.example.com", client_id="public-app", **scope_options)
+
+    assert parse_qs(
+        urlsplit(browser.call_args.args[0]).query, keep_blank_values=True
+    ).get("scope") == expected
+
+
 def _patch_callback_and_browser(monkeypatch, *, code: str) -> MagicMock:
     callback_mock = MagicMock(spec=OAuthCallbackServer)
     callback_mock.start = AsyncMock()

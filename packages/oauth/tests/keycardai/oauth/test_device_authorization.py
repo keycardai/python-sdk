@@ -234,6 +234,59 @@ FORM_HEADERS = {
 # Device authorization request
 
 
+@pytest.mark.parametrize(
+    ("scope_options", "expected"),
+    [
+        ({"scopes": ["openid", "offline_access"]}, ["openid offline_access"]),
+        ({"scopes": ["openid"]}, ["openid"]),
+        ({"scopes": []}, None),
+        ({}, None),
+    ],
+)
+async def test_row_39_requests_offline_access_only_when_listed(scope_options, expected):
+    transport = FakeTransport(device_response())
+    await make_client(transport).request_device_authorization(
+        client_id="public-app", metadata=METADATA, **scope_options
+    )
+    [request] = transport.requests
+    assert parse_qs(request.body.decode(), keep_blank_values=True).get("scope") == expected
+
+
+@pytest.mark.parametrize(
+    ("scope", "expected"),
+    [("openid offline_access", ["openid", "offline_access"]), ("openid", ["openid"])],
+)
+async def test_row_40_poll_reports_granted_scope(scope, expected):
+    transport = FakeTransport(respond(200, {**TOKEN_BODY, "scope": scope}))
+    token = await poll_once_op(make_client(transport), client_id="public-app")
+
+    assert token.refresh_token == "rt"
+    assert token.scope == expected
+
+
+async def test_row_41_refresh_of_device_grant_leaves_omitted_scope_unset():
+    transport = FakeTransport(
+        respond(200, TOKEN_BODY),
+        respond(200, {"access_token": "renewed", "refresh_token": "rotated"}),
+    )
+    grant = await poll_once_op(make_client(transport), client_id="public-app")
+    assert grant.scope == ["openid"]
+    client = AsyncClient(
+        ISSUER,
+        transport=transport,
+        endpoints=Endpoints(token=TOKEN_ENDPOINT),
+        config=ClientConfig(enable_metadata_discovery=False, auto_register_client=False),
+    )
+    result = await client.refresh_token_grant(
+        client_id="public-app", refresh_token=grant.refresh_token, scopes=["offline_access"]
+    )
+
+    assert form(transport.requests[1])["scope"] == ["offline_access"]
+    assert result.access_token == "renewed"
+    assert result.refresh_token == "rotated"
+    assert result.scope is None
+
+
 async def test_row_1_credential_scopes_and_two_resources():
     transport = FakeTransport(device_response())
     credential = FakeCredential()
