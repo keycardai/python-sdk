@@ -1,3 +1,7 @@
+## 0.49.1-keycardai-oauth (2026-12-03)
+- fix(keycardai-oauth): skip JWKS entries the verifier cannot use (SDK-190) (#578)
+- test(keycardai-oauth): cover offline-access conformance (#575)
+
 ## 0.49.0-keycardai-oauth (2026-12-03)
 - feat(keycardai-oauth): require Python 3.11 or later, dropping 3.10 (#559)
 
