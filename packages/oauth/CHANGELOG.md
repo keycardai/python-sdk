@@ -1,3 +1,6 @@
+## 0.49.0-keycardai-oauth (2026-12-03)
+- feat(keycardai-oauth): require Python 3.11 or later, dropping 3.10 (#559)
+
 ## 0.48.0-keycardai-oauth (2026-12-02)
 - feat(keycardai-oauth): get resource tokens from the local Keycard agent (#435)
 
