@@ -108,28 +108,32 @@ class _ToolBindableFakeModel(GenericFakeChatModel):
         return self
 
 
-def scripted_model() -> GenericFakeChatModel:
+def scripted_model(turns: int = 1) -> GenericFakeChatModel:
     return _ToolBindableFakeModel(
         messages=iter(
-            [
+            message
+            for turn in range(1, turns + 1)
+            for message in (
                 AIMessage(
                     content="",
                     tool_calls=[
                         {
                             "name": "read_delegated_token",
                             "args": {"resource": RESOURCE},
-                            "id": "call_1",
+                            "id": f"call_{turn}",
                             "type": "tool_call",
                         }
                     ],
                 ),
                 AIMessage(content="done"),
-            ]
+            )
         )
     )
 
 
-def build_agent(stub: StubExchangeClient, **middleware_kwargs) -> object:
+def build_agent(
+    stub: StubExchangeClient, *, model_turns: int = 1, **middleware_kwargs
+) -> object:
     middleware = KeycardGrantMiddleware(
         resources=[RESOURCE], client=stub, **middleware_kwargs
     )
@@ -139,7 +143,7 @@ def build_agent(stub: StubExchangeClient, **middleware_kwargs) -> object:
     )
     checkpointer = InMemorySaver() if pauses else None
     return create_agent(
-        model=scripted_model(),
+        model=scripted_model(model_turns),
         tools=[read_delegated_token],
         middleware=[middleware],
         context_schema=KeycardIdentity,
@@ -340,6 +344,86 @@ def test_expired_subject_token_without_sign_in_url_is_an_error() -> None:
     assert "GLOBAL_ERROR" in content
     assert "subject_token_expired" in content
     assert not stub.exchange_calls
+
+
+def assert_background_sign_in_payload(background: bool | None, expired: bool) -> None:
+    stub = StubExchangeClient()
+    options = {} if background is None else {"background": background}
+    agent = build_agent(stub, sign_in_url="https://zone/sign-in", **options)
+    identity = (
+        KeycardIdentity(subject_token=jwt_with_exp(time.time() - 60))
+        if expired
+        else None
+    )
+    result = agent.invoke(
+        PROMPT, {"configurable": {"thread_id": "background-sign-in"}}, context=identity
+    )
+    payload = result["__interrupt__"][0].value
+    assert payload["type"] == "sign_in_required"
+    assert payload["reason"] == (
+        "subject_token_expired" if expired else "missing_identity"
+    )
+    if background is True:
+        assert payload["background"] is True
+    else:
+        assert "background" not in payload
+    assert not stub.exchange_calls
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_row_69_background_sign_in_payload(expired: bool) -> None:
+    assert_background_sign_in_payload(True, expired)
+
+
+@pytest.mark.parametrize("background", [False, None])
+@pytest.mark.parametrize("expired", [False, True])
+def test_row_70_sign_in_payload_omits_background(
+    background: bool | None, expired: bool
+) -> None:
+    assert_background_sign_in_payload(background, expired)
+
+
+def test_row_71_background_does_not_change_error_or_consent_routing() -> None:
+    stub = StubExchangeClient()
+    result = build_agent(stub, background=True).invoke(PROMPT)
+    assert not result.get("__interrupt__")
+    assert "GLOBAL_ERROR" in last_tool_message(result).content
+
+    stub.granted = False
+    agent = build_agent(
+        stub,
+        background=True,
+        sign_in_url="https://zone/sign-in",
+        authorization_url="https://zone/consent",
+    )
+    result = agent.invoke(
+        PROMPT,
+        {"configurable": {"thread_id": "background-consent"}},
+        context=KeycardIdentity(subject_token="caller-token"),
+    )
+    payload = result["__interrupt__"][0].value
+    assert payload["type"] == "authorization_required"
+    assert "background" not in payload
+
+
+def test_row_72_background_sign_in_on_follow_up_call() -> None:
+    stub = StubExchangeClient()
+    agent = build_agent(
+        stub, model_turns=2, sign_in_url="https://zone/sign-in", background=True
+    )
+    config = {"configurable": {"thread_id": "background-follow-up"}}
+    first = agent.invoke(
+        PROMPT,
+        config,
+        context=KeycardIdentity(subject_token="caller-token"),
+    )
+    assert f"TOKEN: obo-token-for-{RESOURCE}" in last_tool_message(first).content
+
+    result = agent.invoke(PROMPT, config)
+    payload = result["__interrupt__"][0].value
+    assert payload["type"] == "sign_in_required"
+    assert payload["background"] is True
+    assert len(stub.exchange_calls) == 1
 
 
 def test_unexpired_jwt_subject_token_exchanges_normally() -> None:
@@ -616,6 +700,25 @@ def test_sign_in_falls_back_to_tool_output_without_a_checkpointer() -> None:
         "url": SIGN_IN_URL,
     }
     assert not stub.exchange_calls
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_row_69_background_sign_in_fallback(expired: bool) -> None:
+    identity = _expired_identity(StubExchangeClient()) if expired else None
+    url = {"sign_in_url": SIGN_IN_URL}
+    default = fallback_agent(StubExchangeClient(), **url).invoke(
+        PROMPT, context=identity
+    )
+    disabled = fallback_agent(StubExchangeClient(), background=False, **url).invoke(
+        PROMPT, context=identity
+    )
+    enabled = fallback_agent(StubExchangeClient(), background=True, **url).invoke(
+        PROMPT, context=identity
+    )
+    content = last_tool_message(default).content
+    assert "background:" not in content
+    assert last_tool_message(disabled).content == content
+    assert last_tool_message(enabled).content == f"{content}\nbackground: true"
 
 
 def test_consent_falls_back_to_tool_output_without_a_checkpointer() -> None:

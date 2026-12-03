@@ -121,6 +121,8 @@ class KeycardGrantMiddleware(AgentMiddleware):
             `sign_in_required` interrupt linking here, instead of failing.
             The payload's `reason` field says which case it was. The whole
             flow then lives in the chat: sign in, resume.
+        background: Include `background: true` in sign-in interrupts so
+            the host requests background access. Defaults to false.
         identity_source: Where the identity for a tool call comes from.
             `"context"` (default) reads the agent's runtime context, which the
             caller supplies per invocation. `"auth_user"` reads the verified
@@ -154,6 +156,7 @@ class KeycardGrantMiddleware(AgentMiddleware):
         request_scopes: str | list[str] | dict[str, str | list[str]] | None = None,
         authorization_url: str | Callable[[list[str]], str] | None = None,
         sign_in_url: str | None = None,
+        background: bool = False,
         identity_source: Literal["context", "auth_user"] = "context",
         fallback_identity: KeycardIdentity
         | Callable[[], KeycardIdentity | None]
@@ -176,6 +179,7 @@ class KeycardGrantMiddleware(AgentMiddleware):
         self._identity_source = identity_source
         self._tool_resources = tool_resources or {}
         self._interrupt_on_auth = interrupt_on_auth
+        self._background = background
         self._engine = AgentGrantEngine(
             zone_url=zone_url,
             resources=resources,
@@ -247,7 +251,14 @@ class KeycardGrantMiddleware(AgentMiddleware):
         self, access: AccessContext, request: ToolCallRequest
     ) -> dict[str, Any] | None:
         """The interrupt this AccessContext calls for, if any (as-itself never does)."""
-        return self._engine.pending_pause(self._resolve_identity(request), access)
+        payload = self._engine.pending_pause(self._resolve_identity(request), access)
+        if (
+            self._background
+            and payload is not None
+            and payload["type"] == "sign_in_required"
+        ):
+            payload["background"] = True
+        return payload
 
     def _auth_fallback_message(
         self, access: AccessContext, request: ToolCallRequest
@@ -265,7 +276,11 @@ class KeycardGrantMiddleware(AgentMiddleware):
         fields = self._engine.fallback_fields(
             payload, str(request.tool_call.get("name", ""))
         )
+        if payload.get("background") is True:
+            fields["background"] = "true"
         content = self._engine.fallback_text(fields)
+        if "background" in fields:
+            content += f"\nbackground: {fields['background']}"
         return ToolMessage(
             content=content,
             name=fields["tool"] or None,
