@@ -1,3 +1,6 @@
+## 2.5.0-keycardai-mcp (2026-12-03)
+- feat(keycardai-mcp): add opt-in token introspection to AuthProvider (#584)
+
 ## 2.4.0-keycardai-mcp (2026-12-03)
 - feat(keycardai-mcp): require Python 3.11 or later, dropping 3.10 (#565)
 
