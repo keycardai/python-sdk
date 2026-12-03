@@ -246,6 +246,14 @@ app.add_middleware(
 )
 ```
 
+### `validate_credential()`
+
+Use `validate_credential(credential, multi_zone=..., timeout=...)` to validate
+token introspection settings when building your own integration. It returns
+a client authenticator or raises `ConfigError` if the credential or timeout
+is invalid. Import it from `keycardai.starlette` or
+`keycardai.starlette.middleware`.
+
 ## What `install()` adds
 
 - `AuthenticationMiddleware` with `KeycardAuthBackend`

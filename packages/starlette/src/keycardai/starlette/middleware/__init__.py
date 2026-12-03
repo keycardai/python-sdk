@@ -1,3 +1,4 @@
+from ._introspection import validate_credential
 from .bearer import (
     KeycardAuthBackend,
     KeycardAuthCredentials,
@@ -12,4 +13,5 @@ __all__ = [
     "KeycardAuthError",
     "KeycardUser",
     "keycard_on_error",
+    "validate_credential",
 ]

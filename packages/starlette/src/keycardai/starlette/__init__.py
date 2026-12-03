@@ -58,6 +58,7 @@ from .middleware import (
     KeycardAuthError,
     KeycardUser,
     keycard_on_error,
+    validate_credential,
 )
 from .provider import AuthProvider
 from .routers import (
@@ -81,6 +82,7 @@ __all__ = [
     "KeycardAuthError",
     "KeycardUser",
     "keycard_on_error",
+    "validate_credential",
     # === Route Builders ===
     "auth_metadata_mount",
     "protected_router",
