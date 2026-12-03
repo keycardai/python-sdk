@@ -1,3 +1,6 @@
+## 0.19.0-keycardai-starlette (2026-12-03)
+- feat(keycardai-starlette): require Python 3.11 or later, dropping 3.10 (#563)
+
 ## 0.18.0-keycardai-starlette (2026-11-26)
 
 
