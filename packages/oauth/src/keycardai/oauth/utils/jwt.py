@@ -35,6 +35,7 @@ import json
 from typing import Any, Literal
 
 from joserfc import jwt as jose_jwt
+from joserfc.errors import JoseError
 from joserfc.jwk import ECKey, OctKey, OKPKey, RSAKey, import_key
 from pydantic import BaseModel
 
@@ -590,8 +591,16 @@ def select_jwks_key(keys: list[dict[str, Any]], kid: str | None) -> str:
         raise JWKSKeyNotFoundError("No keys found in JWKS")
     if kid:
         for key_data in keys:
-            if key_data.get("kid") == kid:
-                return _jwk_to_pem(import_key(key_data))
+            if key_data.get("kid") != kid:
+                continue
+            try:
+                jwk = import_key(key_data)
+            except JoseError:
+                # Entries the SDK cannot import (an unregistered kty such as
+                # AKP, or missing parameters) are skipped, so a kid that names
+                # only such entries is not found.
+                continue
+            return _jwk_to_pem(jwk)
         raise JWKSKeyNotFoundError(f"Key ID '{kid}' not found")
     if len(keys) == 1:
         return _jwk_to_pem(import_key(keys[0]))
