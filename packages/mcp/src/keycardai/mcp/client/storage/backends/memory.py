@@ -1,7 +1,7 @@
 """In-memory storage backend."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ..backend import StorageBackend
@@ -28,7 +28,7 @@ class InMemoryBackend(StorageBackend):
         """Check if entry is expired."""
         if expires_at is None:
             return False
-        return datetime.now(timezone.utc) >= expires_at
+        return datetime.now(UTC) >= expires_at
 
     async def get(self, key: str) -> Any | None:
         async with self._lock:
@@ -52,7 +52,7 @@ class InMemoryBackend(StorageBackend):
     ) -> None:
         expires_at = None
         if ttl:
-            expires_at = datetime.now(timezone.utc) + ttl
+            expires_at = datetime.now(UTC) + ttl
 
         async with self._lock:
             self._data[key] = (value, expires_at)
@@ -85,7 +85,7 @@ class InMemoryBackend(StorageBackend):
 
             expires_at = None
             if ttl:
-                expires_at = datetime.now(timezone.utc) + ttl
+                expires_at = datetime.now(UTC) + ttl
 
             self._data[key] = (new_value, expires_at)
             return new_value

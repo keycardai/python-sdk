@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -94,7 +94,7 @@ class SQLiteBackend(StorageBackend):
         """Check if entry is expired."""
         if expires_at is None:
             return False
-        return datetime.now(timezone.utc).timestamp() >= expires_at
+        return datetime.now(UTC).timestamp() >= expires_at
 
     async def get(self, key: str) -> Any | None:
         await self._ensure_initialized()
@@ -131,7 +131,7 @@ class SQLiteBackend(StorageBackend):
 
         expires_at = None
         if ttl:
-            expires_at = (datetime.now(timezone.utc) + ttl).timestamp()
+            expires_at = (datetime.now(UTC) + ttl).timestamp()
 
         value_json = self._serialize(value)
 
@@ -212,7 +212,7 @@ class SQLiteBackend(StorageBackend):
 
         expires_at = None
         if ttl:
-            expires_at = (datetime.now(timezone.utc) + ttl).timestamp()
+            expires_at = (datetime.now(UTC) + ttl).timestamp()
 
         # Use transaction for batch insert
         async with self._db.execute("BEGIN"):
@@ -276,7 +276,7 @@ class SQLiteBackend(StorageBackend):
             # Store new value
             expires_at = None
             if ttl:
-                expires_at = (datetime.now(timezone.utc) + ttl).timestamp()
+                expires_at = (datetime.now(UTC) + ttl).timestamp()
 
             value_json = self._serialize(new_value)
             await self._db.execute(
@@ -357,7 +357,7 @@ class SQLiteBackend(StorageBackend):
         await self._ensure_initialized()
         assert self._db is not None
 
-        now = datetime.now(timezone.utc).timestamp()
+        now = datetime.now(UTC).timestamp()
         cursor = await self._db.execute(
             "DELETE FROM storage WHERE expires_at IS NOT NULL AND expires_at < ?",
             (now,)

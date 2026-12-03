@@ -19,9 +19,8 @@ logger = get_logger(__name__)
 # Upper bound for each individual cleanup storage call. Cleanup runs
 # synchronously on the OAuth callback path, so a hung remote backend
 # (e.g. Redis, DynamoDB) must not stall the user-facing callback response
-# indefinitely. asyncio.wait_for raises TimeoutError (asyncio.TimeoutError
-# on Python 3.10, an alias of the builtin on 3.11+), which is an Exception
-# subclass on every supported Python, so a timeout falls through to the
+# indefinitely. asyncio.wait_for raises the builtin TimeoutError, an
+# Exception subclass, so a timeout falls through to the
 # same logged-and-swallowed handling as any other storage error while
 # outer cancellation (CancelledError, a BaseException) still propagates.
 _CLEANUP_TIMEOUT_SECONDS = 5.0
