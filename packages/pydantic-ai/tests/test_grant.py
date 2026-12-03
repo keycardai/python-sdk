@@ -348,10 +348,7 @@ async def test_ungranted_resource_pauses_with_authorization_payload():
     assert TOOL_BODY_RUNS == []
 
 
-# Rows 55, 56: background is opt-in for both sign-in reasons.
-@pytest.mark.parametrize("background", [True, False, None])
-@pytest.mark.parametrize("expired", [False, True])
-async def test_background_sign_in_payload(background, expired):
+async def assert_background_sign_in_payload(background, expired):
     stub = StubExchangeClient()
     options = {} if background is None else {"background": background}
     agent = make_agent(
@@ -371,8 +368,18 @@ async def test_background_sign_in_payload(background, expired):
     assert stub.exchange_calls == [] and TOOL_BODY_RUNS == []
 
 
-# Row 57: background does not alter error or consent routing.
-async def test_background_does_not_change_error_or_consent_routing():
+@pytest.mark.parametrize("expired", [False, True])
+async def test_row_55_background_sign_in_payload(expired):
+    await assert_background_sign_in_payload(True, expired)
+
+
+@pytest.mark.parametrize("background", [False, None])
+@pytest.mark.parametrize("expired", [False, True])
+async def test_row_56_sign_in_payload_omits_background(background, expired):
+    await assert_background_sign_in_payload(background, expired)
+
+
+async def test_row_57_background_does_not_change_error_or_consent_routing():
     stub = StubExchangeClient()
     agent = make_agent(grant_with(stub, background=True))
     result = await agent.run("go", deps=None)
@@ -388,8 +395,7 @@ async def test_background_does_not_change_error_or_consent_routing():
     assert TOOL_BODY_RUNS == []
 
 
-# Row 58: a follow-up call without the earlier identity pauses before running.
-async def test_background_sign_in_on_follow_up_call():
+async def test_row_58_background_sign_in_on_follow_up_call():
     stub = StubExchangeClient()
     agent = make_agent(
         grant_with(stub, sign_in_url="https://zone/sign-in", background=True),
