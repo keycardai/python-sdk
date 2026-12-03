@@ -276,9 +276,11 @@ class KeycardGrantMiddleware(AgentMiddleware):
         fields = self._engine.fallback_fields(
             payload, str(request.tool_call.get("name", ""))
         )
-        content = self._engine.fallback_text(fields)
         if payload.get("background") is True:
-            content += "\nbackground: true"
+            fields["background"] = "true"
+        content = self._engine.fallback_text(fields)
+        if "background" in fields:
+            content += f"\nbackground: {fields['background']}"
         return ToolMessage(
             content=content,
             name=fields["tool"] or None,
