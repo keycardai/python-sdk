@@ -336,9 +336,11 @@ class KeycardGrant(AbstractCapability[Any]):
             if self._defer_on_auth and _may_pause(ctx):
                 raise ApprovalRequired(metadata={**payload, PAUSE_MARKER: True})
             fields = self._engine.fallback_fields(payload, tool_def.name)
-            content = self._engine.fallback_text(fields)
             if payload.get("background") is True:
-                content += "\nbackground: true"
+                fields["background"] = "true"
+            content = self._engine.fallback_text(fields)
+            if "background" in fields:
+                content += f"\nbackground: {fields['background']}"
             raise ToolFailed(content)
         token = _current_access.set(access)
         try:
