@@ -46,11 +46,8 @@ test-coverage:
     cd packages/a2a && uv run --extra test pytest tests/ -v --cov=src --cov-report=term-missing --cov-fail-under=55
     cd packages/langchain && uv run --extra test pytest tests/ -v --cov=src --cov-report=term-missing --cov-fail-under=85
     cd packages/temporal && uv run --extra test pytest tests/ -v --cov=src --cov-report=term-missing --cov-fail-under=85
-    case "${UV_PYTHON:-}" in \
-        3.10*) echo "Skipping pydantic-ai and hermes: they require Python >=3.11";; \
-        *) (cd packages/pydantic-ai && uv run --extra test pytest tests/ -v --cov=src --cov-report=term-missing --cov-fail-under=85) && \
-           (cd packages/hermes && uv run --extra test pytest tests/ -v --cov=src --cov-report=term-missing --cov-fail-under=85);; \
-    esac
+    cd packages/pydantic-ai && uv run --extra test pytest tests/ -v --cov=src --cov-report=term-missing --cov-fail-under=85
+    cd packages/hermes && uv run --extra test pytest tests/ -v --cov=src --cov-report=term-missing --cov-fail-under=85
 
 check:
     uv run ruff check

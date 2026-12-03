@@ -44,9 +44,8 @@
 
 | Python Version | Status |
 |---------------|--------|
-| 3.9 | Not Supported |
-| 3.10 | Supported (minimum) |
-| 3.11 | Supported |
+| 3.10 | Not Supported |
+| 3.11 | Supported (minimum) |
 | 3.12 | Supported |
 | 3.13 | Supported |
 
@@ -96,7 +95,7 @@ Packages will graduate to `1.0.0` when:
 
 ## Prerequisites
 
-1. **Python 3.10+** and a virtual environment
+1. **Python 3.11+** and a virtual environment
 2. Sign up at [keycard.ai](https://keycard.ai) and get your **zone ID** from Zone Settings
 3. Configure an identity provider (Google, Microsoft, etc.) and create an MCP resource in your zone
 
