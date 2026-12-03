@@ -31,11 +31,10 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-
-import tomllib
 
 DEFAULT_RELEASE_APP_LOGIN = "keycard-sdk-release[bot]"
 
