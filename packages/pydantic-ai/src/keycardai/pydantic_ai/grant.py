@@ -267,7 +267,6 @@ class KeycardGrant(AbstractCapability[Any]):
         request_scopes: RequestScopes | None = None,
         authorization_url: str | Callable[[list[str]], str] | None = None,
         sign_in_url: str | None = None,
-        background: bool = False,
         defer_on_auth: bool = True,
         identity_from: Callable[[RunContext[Any]], KeycardIdentity | None]
         | None = None,
@@ -292,7 +291,6 @@ class KeycardGrant(AbstractCapability[Any]):
             client=client,
         )
         self._defer_on_auth = defer_on_auth
-        self._background = background
         self._identity_from = identity_from or default_identity_from
 
     @property
@@ -331,8 +329,6 @@ class KeycardGrant(AbstractCapability[Any]):
         access = await self._engine.build_access(identity, resources)
         payload = self._engine.pending_pause(identity, access)
         if payload is not None:
-            if self._background and payload["type"] == "sign_in_required":
-                payload["background"] = True
             if self._defer_on_auth and _may_pause(ctx):
                 raise ApprovalRequired(metadata={**payload, PAUSE_MARKER: True})
             fields = self._engine.fallback_fields(payload, tool_def.name)

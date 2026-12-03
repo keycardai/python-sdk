@@ -348,64 +348,6 @@ async def test_ungranted_resource_pauses_with_authorization_payload():
     assert TOOL_BODY_RUNS == []
 
 
-# Rows 55, 56: background is opt-in for both sign-in reasons.
-@pytest.mark.parametrize("background", [True, False, None])
-@pytest.mark.parametrize("expired", [False, True])
-async def test_background_sign_in_payload(background, expired):
-    stub = StubExchangeClient()
-    options = {} if background is None else {"background": background}
-    agent = make_agent(
-        grant_with(stub, sign_in_url="https://zone/sign-in", **options),
-        output_type=[str, DeferredToolRequests],
-    )
-    deps = Access.on_behalf_of(jwt_with_exp(time.time() - 60)) if expired else None
-    result = await agent.run("go", deps=deps)
-    assert isinstance(result.output, DeferredToolRequests)
-    payload = result.output.metadata["call-0"]
-    assert payload["type"] == "sign_in_required"
-    assert payload["reason"] == ("subject_token_expired" if expired else "missing_identity")
-    if background is True:
-        assert payload["background"] is True
-    else:
-        assert "background" not in payload
-    assert stub.exchange_calls == [] and TOOL_BODY_RUNS == []
-
-
-# Row 57: background does not alter error or consent routing.
-async def test_background_does_not_change_error_or_consent_routing():
-    stub = StubExchangeClient()
-    agent = make_agent(grant_with(stub, background=True))
-    result = await agent.run("go", deps=None)
-    assert "GLOBAL_ERROR" in result.output and stub.exchange_calls == []
-
-    TOOL_BODY_RUNS.clear()
-    stub.granted = False
-    agent = consent_agent(stub, background=True, sign_in_url="https://zone/sign-in")
-    result = await agent.run("go", deps=Access.on_behalf_of("tok"))
-    payload = result.output.metadata["call-0"]
-    assert payload["type"] == "authorization_required"
-    assert "background" not in payload
-    assert TOOL_BODY_RUNS == []
-
-
-# Row 58: a follow-up call without the earlier identity pauses before running.
-async def test_background_sign_in_on_follow_up_call():
-    stub = StubExchangeClient()
-    agent = make_agent(
-        grant_with(stub, sign_in_url="https://zone/sign-in", background=True),
-        output_type=[str, DeferredToolRequests],
-    )
-    first = await agent.run("go", deps=Access.on_behalf_of("tok"))
-    assert first.output == f"obo-tok-for-{RESOURCE}"
-
-    result = await agent.run("go", deps=None)
-    assert isinstance(result.output, DeferredToolRequests)
-    payload = result.output.metadata["call-0"]
-    assert payload["type"] == "sign_in_required"
-    assert payload["background"] is True
-    assert len(stub.exchange_calls) == 1 and TOOL_BODY_RUNS == [RESOURCE]
-
-
 async def test_approved_resume_reacquires_and_runs_the_tool():
     stub = StubExchangeClient()
     stub.granted = False
