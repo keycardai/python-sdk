@@ -1429,7 +1429,7 @@ class TestJwksRefetchCooldown:
 
 
 class TestJwksUnsupportedKeyTypes:
-    """Rows 21 to 23 of the JWKS caching spec (spec-version 7): entries the SDK
+    """Rows 21 to 23a of the JWKS caching spec (spec-version 7): entries the SDK
     cannot use are skipped when the set is read and never fail the fetch, and a
     kid that names only a skipped entry is key-not-found (SDK-190)."""
 
@@ -1535,3 +1535,13 @@ class TestJwksUnsupportedKeyTypes:
                     await verifier._key_from_jwks(kid, self.JWKS_URI)
         assert pem == key.as_pem(private=False).decode("utf-8")
         assert len(calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_row_23a_unusable_entry_does_not_hide_rsa_key_with_same_kid(self):
+        key, k1 = self._rsa("k1")
+        fetch_jwks, calls = self._fetch([{**self.AKP_K2, "kid": "k1"}, k1])
+        verifier = self._verifier()
+        with patch("keycardai.oauth.server.verifier.fetch_jwks", side_effect=fetch_jwks):
+            pem = await verifier._key_from_jwks("k1", self.JWKS_URI)
+        assert pem == key.as_pem(private=False).decode("utf-8")
+        assert calls == [self.JWKS_URI]
