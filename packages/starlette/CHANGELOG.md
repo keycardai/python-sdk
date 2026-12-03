@@ -1,3 +1,6 @@
+## 0.20.0-keycardai-starlette (2026-12-03)
+- feat(keycardai-starlette): export validate_credential (#587)
+
 ## 0.19.0-keycardai-starlette (2026-12-03)
 - feat(keycardai-starlette): require Python 3.11 or later, dropping 3.10 (#563)
 

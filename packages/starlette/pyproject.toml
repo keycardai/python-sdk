@@ -116,7 +116,7 @@ addopts = "-ra -q"
 name = "cz_customize"
 template = "changelog.md.j2"
 extras = { scoped_breaking = true }
-version = "0.19.0"
+version = "0.20.0"
 tag_format = "${version}-keycardai-starlette"
 # Ignores sibling packages' tags only; it must not match this package's own tag, because commitizen applies ignored formats before tag_format.
 ignored_tag_formats = ["${version}-keycardai-(?!starlette$).*"]
