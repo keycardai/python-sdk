@@ -1,7 +1,7 @@
 {
   "fastmcp:fastmcp": {
-    "run": "https://github.com/keycardai/python-sdk/actions/runs/47284161617",
-    "version": "4.2.6"
+    "run": "https://github.com/keycardai/python-sdk/actions/runs/47490641520",
+    "version": "4.2.7"
   },
   "langchain:langchain+langgraph": {
     "run": "https://github.com/keycardai/python-sdk/actions/runs/47284161617",
