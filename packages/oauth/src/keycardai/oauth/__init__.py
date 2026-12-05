@@ -52,12 +52,21 @@ from .agent import (
 from .client import AsyncClient, Client
 from .client_auth import ClientAuthentication, ClientAuthenticator
 from .clock import Clock, SystemClock
+from .credential_placement import (
+    CredentialField,
+    CredentialPlacement,
+    apply_credential,
+    default_allow_header,
+    default_allow_redirect,
+    place_credential,
+)
 from .exceptions import (
     PERMANENT_ERROR_CODES,
     AuthenticationError,
     AuthorizationDeniedError,
     AuthorizationServerDiscoveryError,
     ConfigError,
+    CredentialPlacementError,
     DeviceAuthorizationError,
     DevicePollError,
     InvalidTokenError,
@@ -108,6 +117,13 @@ __all__ = [
     # === Core Clients ===
     "AsyncClient",
     "Client",
+    "CredentialField",
+    "CredentialPlacement",
+    "CredentialPlacementError",
+    "apply_credential",
+    "default_allow_header",
+    "default_allow_redirect",
+    "place_credential",
     # === Exceptions ===
     "OAuthError",  # Base exception for all OAuth errors
     "OAuthHttpError",

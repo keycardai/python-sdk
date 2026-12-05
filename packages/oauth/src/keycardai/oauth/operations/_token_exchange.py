@@ -160,6 +160,9 @@ def parse_token_exchange_http_response(res: HttpResponse) -> TokenResponse:
         subject_issuer=data.get("subject_issuer"),
         raw=data,
         headers=dict(res.headers),
+        user_id=data.get("user_id"),
+        username=data.get("username"),
+        method=data.get("method"),
     )
 
 

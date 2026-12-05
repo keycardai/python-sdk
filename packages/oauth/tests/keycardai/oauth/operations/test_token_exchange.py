@@ -92,6 +92,29 @@ class TestTokenExchangeOperations:
         assert result.refresh_token == "exchanged_refresh_token_456"
         assert " ".join(result.scope) == "read write"  # scope is parsed as a list
 
+    @pytest.mark.parametrize(("token_type", "fields"), [
+        pytest.param("Keycard-API-Key", {"method": {"in": "header", "name": "X-Key"}},
+                     id="row_28"),
+        pytest.param("Keycard-Password", {
+            "username": "user", "method": {
+                "username": {"in": "header", "name": "X-User"},
+                "password": {"in": "query", "name": "password"},
+            },
+        }, id="row_29"),
+        pytest.param("Basic", {"user_id": "service"}, id="row_30"),
+        pytest.param("MAC", {}, id="row_31"),
+        pytest.param("Keycard-API-Key", {"method": "unvalidated"},
+                     id="placement_validation_deferred"),
+    ])
+    def test_row_exchange_preserves_credential_fields(self, token_type, fields):
+        wire = {"access_token": "secret", "token_type": token_type, **fields}
+        result = parse_token_exchange_http_response(
+            HttpResponse(status=200, headers={}, body=json.dumps(wire).encode())
+        )
+        assert result.token_type == token_type
+        for name in ("user_id", "username", "method"):
+            assert getattr(result, name) == fields.get(name)
+
     def test_parse_token_exchange_http_response_http_error(self):
         """Test parsing HTTP error response with structured OAuth error body."""
         http_response = HttpResponse(

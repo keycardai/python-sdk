@@ -72,6 +72,29 @@ with Client(
     print(f"Expires in: {response.expires_in} seconds")
 ```
 
+### Sending an exchanged credential
+
+Use `apply_credential` to bind a token response to a resource origin on an
+HTTPX client. It accepts both `httpx.Client` and `httpx.AsyncClient`. It
+checks any redirects the client follows; the default policy permits only
+same-origin hops.
+
+```python
+import httpx
+
+from keycardai.oauth import Client, apply_credential
+
+resource = "https://api.example.com/mcp"
+with Client("https://oauth.example.com") as oauth, httpx.Client() as http:
+    token = oauth.exchange_token(subject_token="original-access-token", resource=resource)
+    apply_credential(token, http, origin=resource)
+    response = http.get(resource)
+```
+
+Use `place_credential(token)` to inspect the placement without sending a
+request. If you send those fields yourself, check every redirect with
+`default_allow_redirect` or a stricter policy.
+
 ### Asynchronous Client
 
 For async applications (FastAPI, aiohttp, etc.):
