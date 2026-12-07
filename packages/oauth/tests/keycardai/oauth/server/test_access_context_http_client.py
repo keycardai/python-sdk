@@ -543,3 +543,58 @@ def test_caller_auth_is_applied_once_like_httpx(send):
     assert len(server.sent) == 2
     assert header_values(server, "authorization", 0) != []
     assert header_values(server, "authorization", 1) == []
+
+
+@pytest.mark.parametrize("kind", ["sync", "async"])
+def test_hand_followed_redirect_does_not_reuse_the_plan(kind):
+    # httpx copies request.extensions into response.next_request. Sending that
+    # request by hand starts a new chain, which must not reuse the old plan.
+    server = Server({f"{API}/x": "https://evil.example/steal"})
+    access = AccessContext({API: header_key()})
+    transport = httpx.MockTransport(server)
+
+    if kind == "sync":
+        with access.http_client(transport=transport) as client:
+            response = client.get(f"{API}/x", follow_redirects=False)
+            client.send(response.next_request)
+    else:
+
+        async def go():
+            async with access.async_http_client(transport=transport) as client:
+                response = await client.get(f"{API}/x", follow_redirects=False)
+                await client.send(response.next_request)
+                return response
+
+        response = asyncio.run(go())
+
+    assert KEY not in repr(response.next_request.extensions)
+    assert [str(sent.url) for sent in server.sent] == [f"{API}/x", "https://evil.example/steal"]
+    assert header_values(server, "x-api-key", 1) == []
+
+
+def test_error_message_does_not_hold_a_placed_value(send):
+    # h11 names the whole header value when it refuses one. Here the caller's
+    # own cookie has a NUL, and the placed cookie is in the same header.
+    def refuse(request):
+        raise httpx.LocalProtocolError(
+            f"Illegal header value {request.headers['cookie'].encode()!r}"
+        )
+
+    access = AccessContext({API: api_key({"in": "cookie", "name": "sid"})})
+    with pytest.raises(httpx.LocalProtocolError) as caught:
+        send(access, f"{API}/x", refuse, headers=[("Cookie", "a=1")])
+    assert KEY not in str(caught.value)
+    assert "sid=" in str(caught.value)
+
+
+def test_token_and_error_for_one_resource_is_a_resource_error(send):
+    # set_bulk_tokens leaves a recorded error in place, so access() raises
+    # resource_error. The client raises the same error.
+    access = AccessContext()
+    access.set_resource_error(API, {"message": "exchange failed"})
+    access.set_bulk_tokens({API: header_key()})
+    server = Server()
+    with pytest.raises(ResourceAccessError) as caught:
+        send(access, f"{API}/x", server)
+    assert caught.value.error_type == "resource_error"
+    assert server.sent == []

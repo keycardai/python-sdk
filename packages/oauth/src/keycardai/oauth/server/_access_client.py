@@ -60,16 +60,29 @@ _UNRESERVED = frozenset(
 
 @dataclass(frozen=True)
 class _Plan:
-    """What the transport does to one request.
+    """What the transport does to the request for ``url``.
 
     ``credentialed`` True: apply ``presentation``. False: remove every
     header, query parameter and cookie with the name of one of its fields.
     ``scrub_query`` names the query parameters removed from ``Location``.
+    The transport ignores a plan whose ``url`` is not the request's URL.
     """
 
+    url: httpx.URL
     presentation: TokenPresentation
     credentialed: bool
     scrub_query: frozenset[str]
+
+    def __repr__(self) -> str:
+        return f"_Plan(url={self.url!r}, credentialed={self.credentialed})"
+
+    def secrets(self) -> list[str]:
+        """Each placed value, as it can appear in an error message."""
+        fields = self.presentation
+        values = [*fields.headers.values(), *fields.cookies.values()]
+        values += [quote_plus(value) for value in fields.query.values()]
+        values += fields.query.values()
+        return [form for value in values for form in (value, repr(value)[1:-1])]
 
 
 class _Router:
@@ -158,7 +171,7 @@ class _Chain:
             )
         presentation = token_presentation(token, allow_header=self._router.allow_header)
         self._scrub_query |= presentation.query.keys()
-        return _Plan(presentation, self._credentialed, self._scrub_query)
+        return _Plan(url, presentation, self._credentialed, self._scrub_query)
 
     def check_redirect(self, from_url: httpx.URL, to_url: httpx.URL) -> None:
         """Raise unless the client may follow a redirect from ``from_url``."""
@@ -216,7 +229,7 @@ class AccessClient(httpx.Client):
                 )
             auth = _NO_AUTH
             response.history = list(history)
-            hop = response.next_request
+            hop = _forget_plan(response)
             try:
                 if not follow or hop is None:
                     if not stream:
@@ -272,7 +285,7 @@ class AsyncAccessClient(httpx.AsyncClient):
                 )
             auth = _NO_AUTH
             response.history = list(history)
-            hop = response.next_request
+            hop = _forget_plan(response)
             try:
                 if not follow or hop is None:
                     if not stream:
@@ -290,11 +303,8 @@ class AsyncAccessClient(httpx.AsyncClient):
 
 @contextmanager
 def _planned(request: httpx.Request, plan: _Plan | None) -> Iterator[None]:
-    """Hold ``plan`` in ``request.extensions`` while the request is sent.
-
-    An auth flow that sends a new request object sends it without a plan,
-    so without the credential.
-    """
+    """Hold ``plan``, and no other, in ``request.extensions`` while it is sent."""
+    request.extensions.pop(_PLAN, None)
     if plan is not None:
         request.extensions[_PLAN] = plan
     try:
@@ -303,16 +313,44 @@ def _planned(request: httpx.Request, plan: _Plan | None) -> Iterator[None]:
         request.extensions.pop(_PLAN, None)
 
 
+def _forget_plan(response: httpx.Response) -> httpx.Request | None:
+    """Remove the plan from ``response.next_request`` and return that request.
+
+    httpx copies the redirected request's extensions, plan included, into
+    ``next_request``.
+    """
+    hop = response.next_request
+    if hop is not None:
+        hop.extensions.pop(_PLAN, None)
+    return hop
+
+
+def _scrub_error(exc: httpx.RequestError, plan: _Plan | None) -> None:
+    """Remove placed values from ``exc``'s message.
+
+    h11 names the whole header value when it refuses one, and a placed cookie
+    shares its header with the caller's cookies.
+    """
+    if plan is None:
+        return
+    message = str(exc)
+    for secret in plan.secrets():
+        message = message.replace(secret, "[redacted]")
+    if message != str(exc):
+        exc.args = (message,)
+
+
 class _PlacingTransport(httpx.BaseTransport):
     def __init__(self, base: httpx.BaseTransport):
         self._base = base
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        plan = request.extensions.get(_PLAN)
+        plan = _plan_for(request)
         try:
             response = self._base.handle_request(_prepare(request, plan))
         except httpx.RequestError as exc:
             exc.request = request
+            _scrub_error(exc, plan)
             raise
         _scrub_location(response, plan)
         return response
@@ -326,11 +364,12 @@ class _AsyncPlacingTransport(httpx.AsyncBaseTransport):
         self._base = base
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        plan = request.extensions.get(_PLAN)
+        plan = _plan_for(request)
         try:
             response = await self._base.handle_async_request(_prepare(request, plan))
         except httpx.RequestError as exc:
             exc.request = request
+            _scrub_error(exc, plan)
             raise
         _scrub_location(response, plan)
         return response
@@ -339,12 +378,28 @@ class _AsyncPlacingTransport(httpx.AsyncBaseTransport):
         await self._base.aclose()
 
 
+def _plan_for(request: httpx.Request) -> _Plan | None:
+    plan = request.extensions.get(_PLAN)
+    if isinstance(plan, _Plan) and plan.url == request.url:
+        return plan
+    return None
+
+
 def _prepare(request: httpx.Request, plan: _Plan | None) -> httpx.Request:
     """The request to send: a copy of ``request`` with ``plan`` applied.
 
-    A request without a plan goes out as it is.
+    A request without a plan goes out as it is, without the extension.
     """
     if plan is None:
+        if _PLAN in request.extensions:
+            extensions = {k: v for k, v in request.extensions.items() if k != _PLAN}
+            return httpx.Request(
+                request.method,
+                request.url,
+                headers=request.headers.raw,
+                stream=request.stream,
+                extensions=extensions,
+            )
         return request
     fields = plan.presentation
     headers = [(k.decode("latin-1"), v.decode("latin-1")) for k, v in request.headers.raw]

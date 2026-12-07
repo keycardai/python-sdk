@@ -200,5 +200,5 @@ class AccessContext:
         return AsyncAccessClient(router, transport)
 
     def _granted_resources(self) -> tuple[str, ...]:
-        """Every resource with a token or a recorded error."""
-        return (*self._access_tokens, *self._resource_errors)
+        """Every resource with a token or a recorded error, each once."""
+        return tuple(dict.fromkeys((*self._access_tokens, *self._resource_errors)))
