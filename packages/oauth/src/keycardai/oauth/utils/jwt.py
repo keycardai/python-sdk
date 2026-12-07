@@ -90,7 +90,7 @@ def _supports_verification_algorithm(algorithm: str) -> bool:
         key_type, size = _ML_DSA_KEYS[algorithm]
         try:
             key_type.from_public_bytes(bytes(size))
-        except UnsupportedAlgorithm:
+        except (UnsupportedAlgorithm, ValueError):
             return False
         return True
     return algorithm in jws.default_registry.algorithms and _ALG_KEY_TYPE.get(

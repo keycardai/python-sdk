@@ -154,9 +154,10 @@ async def test_row_21_verifies_es256_token(mock_jwks):
     assert (await _verifier("ES256").verify_token(token)).sub == CLAIMS["sub"]
 
 
-def test_rejects_mldsa_configuration_without_runtime_support(monkeypatch):
+@pytest.mark.parametrize("error", [UnsupportedAlgorithm, ValueError])
+def test_rejects_mldsa_configuration_without_runtime_support(monkeypatch, error):
     def unavailable(_):
-        raise UnsupportedAlgorithm("ML-DSA unavailable")
+        raise error("ML-DSA unavailable")
 
     monkeypatch.setattr(mldsa.MLDSA65PublicKey, "from_public_bytes", unavailable)
     with pytest.raises(VerifierConfigError, match="ML-DSA-65"):
