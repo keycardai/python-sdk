@@ -58,3 +58,23 @@ def test_loopback(host):
 )
 def test_not_loopback(host):
     assert not is_loopback(host)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        # U+0130 lowercases to "i" plus a combining dot; IDNA gives xn--github-qyd.
+        ("https://gİthub.com/x", "https://github.com/x"),
+        ("https://gïthub.com/x", "https://github.com/x"),
+    ],
+)
+def test_look_alike_host_is_another_origin(a, b):
+    assert http_origin(httpx.URL(a)) != http_origin(httpx.URL(b))
+
+
+def test_host_is_the_idna_name_httpx_connects_to():
+    # IDNA maps U+212A KELVIN SIGN to "k", so httpx connects to keycard.ai.
+    url = httpx.URL("https://Keycard.ai/")
+    assert url.raw_host == b"keycard.ai"
+    assert http_origin(url) == ("https", "keycard.ai", 443)
+
