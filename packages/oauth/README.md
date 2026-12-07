@@ -312,6 +312,35 @@ returns `active=False`; an OAuth error raises `OAuthProtocolError` with its
 code, description, and HTTP status. The SDK does not cache introspection
 results or retry requests.
 
+### Sending a Token to Its Resource
+
+A token response's `token_type` says how to send it: `Bearer`, `Basic`,
+`Keycard-API-Key` or `Keycard-Password`. The two Keycard types have a
+`method` that names the header, query parameter, cookie or authentication
+scheme each value goes in.
+
+`AccessContext.http_client()` returns an `httpx.Client` that sends each
+granted token to the resource it was granted for, in the place its
+`token_type` and `method` say. `async_http_client()` returns an
+`httpx.AsyncClient`.
+
+```python
+from keycardai.oauth.server import AccessContext
+
+with access.http_client() as client:
+    response = client.get("https://api.example.com/v1/items")
+```
+
+A request to any other URL is sent unchanged. The client follows up to 10
+redirects and sends the credential only to a hop under the same resource.
+It raises `CredentialPlacementError` for a token it cannot place, and the
+`ResourceAccessError` that `access()` raises for a resource without a token.
+
+`token_presentation(token)` returns the headers, query parameters and cookies
+for one token without sending anything. If you send them yourself, check
+every redirect hop with `default_allow_redirect` and do not send the
+credential to a hop it refuses.
+
 ## Features
 
 - **Token Exchange (RFC 8693)** - Exchange tokens for different audiences, scopes, or token types
