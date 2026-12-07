@@ -32,9 +32,17 @@ JWT Access Token Benefits:
 
 import base64
 import json
+from re import fullmatch
 from typing import Any, Literal
 
-from joserfc import jwt as jose_jwt
+from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.hazmat.primitives.asymmetric import mldsa
+from cryptography.hazmat.primitives.serialization import (
+    Encoding,
+    PublicFormat,
+    load_pem_public_key,
+)
+from joserfc import jws, jwt as jose_jwt
 from joserfc.jwk import ECKey, OctKey, OKPKey, RSAKey, import_key
 from pydantic import BaseModel
 
@@ -62,6 +70,51 @@ _ALG_KEY_TYPE: dict[str, _KeyType] = {
     "Ed": "OKP",
     "HS": "oct",
 }
+
+_EC_CURVES = {
+    "ES256": "P-256",
+    "ES384": "P-384",
+    "ES512": "P-521",
+    "ES256K": "secp256k1",
+}
+
+_ML_DSA_KEYS = {
+    "ML-DSA-44": (mldsa.MLDSA44PublicKey, 1312),
+    "ML-DSA-65": (mldsa.MLDSA65PublicKey, 1952),
+    "ML-DSA-87": (mldsa.MLDSA87PublicKey, 2592),
+}
+
+
+def _supports_verification_algorithm(algorithm: str) -> bool:
+    if algorithm in _ML_DSA_KEYS:
+        key_type, size = _ML_DSA_KEYS[algorithm]
+        try:
+            key_type.from_public_bytes(bytes(size))
+        except UnsupportedAlgorithm:
+            return False
+        return True
+    return algorithm in jws.default_registry.algorithms and _ALG_KEY_TYPE.get(
+        algorithm[:2]
+    ) in ("RSA", "EC", "OKP")
+
+
+def _decode_base64url(value: str) -> bytes:
+    if not fullmatch(r"[A-Za-z0-9_-]+", value):
+        raise ValueError("Expected unpadded base64url")
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def _verify_ml_dsa(jwt_token: str, verification_key: str, algorithm: str) -> None:
+    header, payload, signature = _split_jwt_token(jwt_token)
+    protected = get_header(jwt_token)
+    jws.default_registry.check_header(protected)
+    if protected.get("alg") != algorithm or protected.get("b64", True) is not True:
+        raise ValueError("Unexpected JWS header for ML-DSA")
+    key = load_pem_public_key(verification_key.encode())
+    key_type, _ = _ML_DSA_KEYS[algorithm]
+    if not isinstance(key, key_type):
+        raise ValueError("ML-DSA key does not match the JWS algorithm")
+    key.verify(_decode_base64url(signature), f"{header}.{payload}".encode("ascii"), b"")
 
 
 def _key_type_for_algorithm(algorithm: str) -> _KeyType:
@@ -423,7 +476,7 @@ class JWTAccessToken(BaseModel):
 def decode_and_verify_jwt(
     jwt_token: str, verification_key: str, algorithm: str = "RS256"
 ) -> dict:
-    """Decode and verify JWT token signature using joserfc.
+    """Decode a JWT and verify its signature.
 
     Args:
         jwt_token: JWT token string (without Bearer prefix)
@@ -437,6 +490,9 @@ def decode_and_verify_jwt(
         ValueError: If token is invalid, malformed, or signature verification fails
     """
     try:
+        if algorithm in _ML_DSA_KEYS:
+            _verify_ml_dsa(jwt_token, verification_key, algorithm)
+            return get_claims(jwt_token)
         key = import_key(verification_key, _key_type_for_algorithm(algorithm))
         token = jose_jwt.decode(jwt_token, key, algorithms=[algorithm])
         return token.claims
@@ -532,7 +588,7 @@ async def get_verification_key(token: str, jwks_uri: str) -> str:
     try:
         header = get_header(token)
         kid = header.get("kid")
-        return await get_jwks_key(kid, jwks_uri)
+        return await get_jwks_key(kid, jwks_uri, alg=header.get("alg"))
 
     except Exception as e:
         raise ValueError(f"Failed to extract key ID from token: {e}") from e
@@ -579,6 +635,45 @@ async def fetch_jwks(
         raise JWKSFetchError(f"Failed to fetch JWKS: {e}", cause=e) from e
 
 
+def _import_jwks_key(key_data: dict[str, Any], alg: str | None) -> str:
+    if "use" in key_data and key_data["use"] != "sig":
+        raise ValueError("JWK is not a signing key")
+    if "key_ops" in key_data:
+        operations = key_data["key_ops"]
+        if not isinstance(operations, list) or "verify" not in operations:
+            raise ValueError("JWK does not permit verification")
+
+    kty = key_data.get("kty")
+    declared_alg = key_data.get("alg")
+    if "alg" in key_data:
+        if not isinstance(declared_alg, str) or (
+            alg is not None and declared_alg != alg
+        ):
+            raise ValueError("JWK algorithm does not match")
+    if kty == "AKP":
+        if not isinstance(declared_alg, str) or declared_alg not in _ML_DSA_KEYS:
+            raise ValueError("AKP JWK requires a supported algorithm")
+        if "priv" in key_data or not isinstance(key_data.get("pub"), str):
+            raise ValueError("AKP JWK requires only public key material")
+        key_type, size = _ML_DSA_KEYS[declared_alg]
+        raw_key = _decode_base64url(key_data["pub"])
+        if len(raw_key) != size:
+            raise ValueError("Invalid ML-DSA public key length")
+        key = key_type.from_public_bytes(raw_key)
+        return key.public_bytes(
+            Encoding.PEM, PublicFormat.SubjectPublicKeyInfo
+        ).decode()
+
+    effective_alg = alg if alg is not None else declared_alg
+    if effective_alg is not None:
+        if kty != _key_type_for_algorithm(effective_alg):
+            raise ValueError("JWK key type does not match the algorithm")
+        curve = _EC_CURVES.get(effective_alg)
+        if curve is not None and key_data.get("crv") != curve:
+            raise ValueError("JWK curve does not match the algorithm")
+    return _jwk_to_pem(import_key(key_data))
+
+
 def select_jwks_key(
     keys: list[dict[str, Any]], kid: str | None, alg: str | None = None
 ) -> str:
@@ -595,23 +690,22 @@ def select_jwks_key(
             try:
                 if key_data.get("kid") != kid:
                     continue
-                if (
-                    alg is not None
-                    and key_data.get("kty") != _key_type_for_algorithm(alg)
-                ):
-                    continue
-                return _jwk_to_pem(import_key(key_data))
+                return _import_jwks_key(key_data, alg)
             except Exception:
                 # Import and PEM conversion can fail outside joserfc's error hierarchy.
                 continue
         raise JWKSKeyNotFoundError(f"Key ID '{kid}' not found")
     if len(keys) == 1:
-        return _jwk_to_pem(import_key(keys[0]))
+        return _import_jwks_key(keys[0], alg)
     raise JWKSKeyNotFoundError("Multiple keys in JWKS but no key ID (kid) in token")
 
 
 async def get_jwks_key(
-    kid: str | None, jwks_uri: str, timeout: float | None = None
+    kid: str | None,
+    jwks_uri: str,
+    timeout: float | None = None,
+    *,
+    alg: str | None = None,
 ) -> str:
     """Fetch key from JWKS endpoint.
 
@@ -620,6 +714,7 @@ async def get_jwks_key(
         jwks_uri: JWKS endpoint URL
         timeout: Timeout in seconds for the JWKS fetch. Falls back to the
             transport default when not provided.
+        alg: JWT algorithm to match.
 
     Returns:
         Public key for verification (PEM format)
@@ -631,7 +726,7 @@ async def get_jwks_key(
 
     keys = await fetch_jwks(jwks_uri, timeout=timeout)
     try:
-        return select_jwks_key(keys, kid)
+        return select_jwks_key(keys, kid, alg)
     except JWKSError:
         raise
     except Exception as e:

@@ -445,7 +445,7 @@ class TestJWKSKeyFetching:
         assert key == "-----BEGIN PUBLIC KEY-----\nkey_data\n-----END PUBLIC KEY-----"
         mock_get_header.assert_called_once_with("token")
         mock_get_jwks.assert_called_once_with(
-            "key1", "https://example.com/.well-known/jwks.json"
+            "key1", "https://example.com/.well-known/jwks.json", alg="RS256"
         )
 
     @pytest.mark.asyncio

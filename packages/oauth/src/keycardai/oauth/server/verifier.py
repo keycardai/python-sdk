@@ -30,6 +30,7 @@ from keycardai.oauth.exceptions import (
 )
 from keycardai.oauth.types.models import ClientConfig
 from keycardai.oauth.utils.jwt import (
+    _supports_verification_algorithm,
     fetch_jwks,
     get_claims,
     get_header,
@@ -124,6 +125,11 @@ class TokenVerifier:
             raise VerifierConfigError("audience must not be an empty list")
         if allowed_algorithms is None:
             allowed_algorithms = ["RS256"]
+        for algorithm in allowed_algorithms:
+            if not _supports_verification_algorithm(algorithm):
+                raise VerifierConfigError(
+                    f"JWT algorithm is not supported by this runtime: {algorithm}"
+                )
         if cache_ttl is not None:
             warnings.warn(
                 "cache_ttl is deprecated; use key_ttl instead.",
@@ -287,7 +293,7 @@ class TokenVerifier:
         except ValueError as e:
             raise InvalidTokenError("Malformed JWT header") from e
         algorithm = header.get("alg")
-        if algorithm not in self.allowed_algorithms:
+        if algorithm == "none" or algorithm not in self.allowed_algorithms:
             raise InvalidTokenError(f"Unsupported JWT algorithm: {algorithm}")
         kid = header.get("kid")
         if not kid:
@@ -388,7 +394,13 @@ class TokenVerifier:
             try:
                 return select_jwks_key(cached.keys, kid, alg)
             except JWKSKeyNotFoundError:
-                if now - cached.fetched_at < self.jwks_refetch_cooldown:
+                if (
+                    any(
+                        isinstance(key, dict) and key.get("kid") == kid
+                        for key in cached.keys
+                    )
+                    or now - cached.fetched_at < self.jwks_refetch_cooldown
+                ):
                     raise
         keys = await asyncio.shield(self._fetch_jwks_shared(jwks_uri))
         return select_jwks_key(keys, kid, alg)

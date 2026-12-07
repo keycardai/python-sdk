@@ -343,6 +343,19 @@ The SDK implements the following OAuth 2.0 specifications:
 | [RFC 8628](https://datatracker.ietf.org/doc/html/rfc8628) | Device Authorization Grant | Get a token on a device with no browser |
 | [OIDC Core 1.0 Section 5.3](https://openid.net/specs/openid-connect-core-1_0.html#UserInfo) | UserInfo | Fetch identity claims for the subject of an access token |
 
+## Access Token Verification
+
+`TokenVerifier` accepts `RS256` by default. To accept `ES256` or an ML-DSA
+algorithm (`ML-DSA-44`, `ML-DSA-65`, or `ML-DSA-87`), list each algorithm
+you want to accept in `allowed_algorithms`, including `RS256` if you still
+need it. ML-DSA requires a cryptography backend with ML-DSA support.
+Configuring it on a runtime without support raises `VerifierConfigError`
+when constructing the verifier.
+
+ML-DSA signatures increase the bearer header size. For example, a typical
+`ML-DSA-65` token is roughly 5 KB. Check proxy and framework header limits
+before accepting these tokens.
+
 ## Configuration
 
 ### Client Initialization
