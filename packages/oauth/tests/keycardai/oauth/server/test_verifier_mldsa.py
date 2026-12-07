@@ -154,6 +154,14 @@ async def test_row_21_verifies_es256_token(mock_jwks):
     assert (await _verifier("ES256").verify_token(token)).sub == CLAIMS["sub"]
 
 
+@pytest.mark.parametrize("algorithms", [["RS256", "HS256"], "RS256"])
+def test_non_mldsa_algorithm_configuration_is_unchanged(algorithms):
+    verifier = TokenVerifier(
+        issuer=ISSUER, audience=AUDIENCE, allowed_algorithms=algorithms
+    )
+    assert verifier.allowed_algorithms == algorithms
+
+
 @pytest.mark.parametrize("error", [UnsupportedAlgorithm, ValueError])
 def test_rejects_mldsa_configuration_without_runtime_support(monkeypatch, error):
     def unavailable(_):

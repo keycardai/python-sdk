@@ -85,17 +85,15 @@ _ML_DSA_KEYS = {
 }
 
 
-def _supports_verification_algorithm(algorithm: str) -> bool:
-    if algorithm in _ML_DSA_KEYS:
-        key_type, size = _ML_DSA_KEYS[algorithm]
-        try:
-            key_type.from_public_bytes(bytes(size))
-        except (UnsupportedAlgorithm, ValueError):
-            return False
+def _ml_dsa_backend_unavailable(algorithm: str) -> bool:
+    if not isinstance(algorithm, str) or algorithm not in _ML_DSA_KEYS:
+        return False
+    key_type, size = _ML_DSA_KEYS[algorithm]
+    try:
+        key_type.from_public_bytes(bytes(size))
+    except (UnsupportedAlgorithm, ValueError):
         return True
-    return algorithm in jws.default_registry.algorithms and _ALG_KEY_TYPE.get(
-        algorithm[:2]
-    ) in ("RSA", "EC", "OKP")
+    return False
 
 
 def _decode_base64url(value: str) -> bytes:

@@ -30,7 +30,7 @@ from keycardai.oauth.exceptions import (
 )
 from keycardai.oauth.types.models import ClientConfig
 from keycardai.oauth.utils.jwt import (
-    _supports_verification_algorithm,
+    _ml_dsa_backend_unavailable,
     fetch_jwks,
     get_claims,
     get_header,
@@ -126,7 +126,7 @@ class TokenVerifier:
         if allowed_algorithms is None:
             allowed_algorithms = ["RS256"]
         for algorithm in allowed_algorithms:
-            if not _supports_verification_algorithm(algorithm):
+            if _ml_dsa_backend_unavailable(algorithm):
                 raise VerifierConfigError(
                     f"JWT algorithm is not supported by this runtime: {algorithm}"
                 )
