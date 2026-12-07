@@ -561,6 +561,16 @@ class TestJWKSKeyFetching:
         mock_import_key.assert_called_once_with({"kty": "RSA", "use": "sig"})
 
     @pytest.mark.asyncio
+    @patch("keycardai.oauth.utils.jwt.fetch_jwks")
+    async def test_get_jwks_key_rejects_single_key_with_wrong_alg_no_kid(self, fetch):
+        fetch.return_value = [{"kty": "RSA", "alg": "RS384"}]
+
+        with pytest.raises(JWKSKeyNotFoundError, match="No usable key"):
+            await get_jwks_key(
+                None, "https://example.com/.well-known/jwks.json", alg="RS256"
+            )
+
+    @pytest.mark.asyncio
     @patch("keycardai.oauth.utils.jwt.HttpxAsyncTransport")
     @patch("keycardai.oauth.utils.jwt.ClientConfig")
     async def test_get_jwks_key_multiple_keys_no_kid(

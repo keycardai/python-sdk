@@ -675,7 +675,7 @@ def _import_jwks_key(key_data: dict[str, Any], alg: str | None) -> str:
 def select_jwks_key(
     keys: list[dict[str, Any]], kid: str | None, alg: str | None = None
 ) -> str:
-    """Select a key as PEM, matching ``alg`` when looking up a ``kid``.
+    """Select a key as PEM, matching ``kid`` and ``alg`` when supplied.
 
     Raises:
         JWKSKeyNotFoundError: If no key matches, or no ``kid`` was given and the
@@ -694,7 +694,10 @@ def select_jwks_key(
                 continue
         raise JWKSKeyNotFoundError(f"Key ID '{kid}' not found")
     if len(keys) == 1:
-        return _import_jwks_key(keys[0], alg)
+        try:
+            return _import_jwks_key(keys[0], alg)
+        except Exception as e:
+            raise JWKSKeyNotFoundError("No usable key found in JWKS") from e
     raise JWKSKeyNotFoundError("Multiple keys in JWKS but no key ID (kid) in token")
 
 
