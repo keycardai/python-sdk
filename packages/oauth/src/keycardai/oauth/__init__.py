@@ -58,6 +58,7 @@ from .exceptions import (
     AuthorizationDeniedError,
     AuthorizationServerDiscoveryError,
     ConfigError,
+    CredentialPlacementError,
     DeviceAuthorizationError,
     DevicePollError,
     InvalidTokenError,
@@ -78,6 +79,12 @@ from .exceptions import (
 )
 from .http.auth import AuthStrategy, BasicAuth, BearerAuth, MultiZoneBasicAuth, NoneAuth
 from .operations._authorize import build_authorize_url
+from .placement import (
+    TokenPresentation,
+    default_allow_header,
+    default_allow_redirect,
+    token_presentation,
+)
 from .types.models import (
     PKCE,
     AuthorizationServerMetadata,
@@ -118,6 +125,7 @@ __all__ = [
     "DevicePollError",
     "NetworkError",
     "ConfigError",
+    "CredentialPlacementError",
     "LegacyGrantCredentialWarning",
     "AuthenticationError",
     "AuthorizationDeniedError",
@@ -147,6 +155,11 @@ __all__ = [
     "UserInfoResponse",
     # === Authorization ===
     "build_authorize_url",
+    # === Credential Placement ===
+    "TokenPresentation",
+    "default_allow_header",
+    "default_allow_redirect",
+    "token_presentation",
     # === OAuth Enums ===
     "GrantType",
     "ResponseType",
