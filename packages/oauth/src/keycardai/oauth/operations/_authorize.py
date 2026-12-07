@@ -6,8 +6,6 @@ with PKCE support (RFC 7636).
 """
 
 import json
-from collections.abc import Mapping
-from typing import Any
 from urllib.parse import unquote_plus, urlencode, urlsplit, urlunsplit
 
 from ..client_auth import ClientAuthentication
@@ -17,6 +15,7 @@ from ..http._wire import HttpRequest, HttpResponse
 from ..http.transport import AsyncHTTPTransport, HTTPTransport
 from ..types.models import TokenResponse
 from ..utils.pkce import PKCEChallenge
+from ._token_response import token_response_from_json
 
 
 def build_authorize_url(
@@ -207,31 +206,6 @@ def _parse_token_http_response(
         )
 
     return token_response_from_json(data, res.headers)
-
-
-def token_response_from_json(
-    data: dict[str, Any], headers: Mapping[str, str]
-) -> TokenResponse:
-    """Build a TokenResponse from a token endpoint body with ``access_token``.
-
-    ``raw`` keeps the body as received.
-    """
-    scope = data.get("scope")
-    if isinstance(scope, str):
-        scope = scope.split() if scope else None
-    elif isinstance(scope, list):
-        scope = scope if scope else None
-
-    return TokenResponse(
-        access_token=data["access_token"],
-        token_type=data.get("token_type", "Bearer"),
-        expires_in=data.get("expires_in"),
-        refresh_token=data.get("refresh_token"),
-        id_token=data.get("id_token"),
-        scope=scope,
-        raw=data,
-        headers=dict(headers),
-    )
 
 
 def exchange_authorization_code(

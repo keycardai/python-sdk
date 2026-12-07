@@ -20,7 +20,7 @@ from ..http._transports import ResponseBodyDecodeError
 from ..http._wire import HttpRequest, HttpResponse
 from ..types.models import DeviceAuthorization, TokenResponse
 from ..types.oauth import GrantType
-from ._authorize import token_response_from_json
+from ._token_response import token_response_from_json
 
 DEVICE_AUTHORIZATION_OPERATION = "POST /device_authorization"
 DEVICE_TOKEN_OPERATION = "POST /token (device_code)"
