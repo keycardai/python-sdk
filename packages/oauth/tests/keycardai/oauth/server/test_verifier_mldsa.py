@@ -55,7 +55,6 @@ def _verifier(*algorithms: str) -> TokenVerifier:
         audience=AUDIENCE,
         jwks_uri=JWKS_URI,
         allowed_algorithms=list(algorithms) or None,
-        jwks_refetch_cooldown=0,
     )
 
 
@@ -255,6 +254,23 @@ async def test_row_23c_different_declared_algorithm_does_not_refetch(mock_jwks):
             _lookup_token(akp["kid"], "ML-DSA-65"), issuer=ISSUER
         )
     mock_jwks.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_algorithm_miss_refetches_after_cooldown(mock_jwks):
+    akp44 = VECTORS["ML-DSA-44"]["jwk"]
+    akp65 = {**VECTORS["ML-DSA-65"]["jwk"], "kid": akp44["kid"]}
+    mock_jwks.side_effect = [[akp44], [akp44, akp65]]
+    verifier = _verifier("ML-DSA-44", "ML-DSA-65")
+    await verifier._get_verification_key(
+        _lookup_token(akp44["kid"], "ML-DSA-44"), issuer=ISSUER
+    )
+    verifier._jwks_sets[JWKS_URI].fetched_at -= verifier.jwks_refetch_cooldown
+    resolved = await verifier._get_verification_key(
+        _lookup_token(akp44["kid"], "ML-DSA-65"), issuer=ISSUER
+    )
+    assert resolved.algorithm == "ML-DSA-65"
+    assert mock_jwks.await_count == 2
 
 
 @pytest.mark.asyncio

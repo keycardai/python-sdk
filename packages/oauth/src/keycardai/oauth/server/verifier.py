@@ -394,13 +394,7 @@ class TokenVerifier:
             try:
                 return select_jwks_key(cached.keys, kid, alg)
             except JWKSKeyNotFoundError:
-                if (
-                    any(
-                        isinstance(key, dict) and key.get("kid") == kid
-                        for key in cached.keys
-                    )
-                    or now - cached.fetched_at < self.jwks_refetch_cooldown
-                ):
+                if now - cached.fetched_at < self.jwks_refetch_cooldown:
                     raise
         keys = await asyncio.shield(self._fetch_jwks_shared(jwks_uri))
         return select_jwks_key(keys, kid, alg)
