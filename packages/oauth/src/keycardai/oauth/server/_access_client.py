@@ -328,7 +328,7 @@ def _forget_plan(response: httpx.Response) -> httpx.Request | None:
 def _scrub_error(exc: httpx.RequestError, plan: _Plan | None) -> None:
     """Remove placed values from ``exc``'s message.
 
-    h11 names the whole header value when it refuses one, and a placed cookie
+    h11 names the whole header value when it refuses one. A placed cookie
     shares its header with the caller's cookies.
     """
     if plan is None:
@@ -550,8 +550,8 @@ def _resource_prefix(
 def _has_dot_segment(url: httpx.URL) -> bool:
     """Whether the path, percent-decoded once, has a ``.`` or ``..`` segment.
 
-    Servers resolve dot segments in different ways, so the client cannot tell
-    which resource such a request reaches.
+    Servers resolve dot segments in different ways. The client cannot tell
+    which resource such a request goes to.
     """
     return any(segment in (".", "..") for segment in unquote(_path_of(url)).split("/"))
 

@@ -11,9 +11,8 @@ def token_response_from_json(
 ) -> TokenResponse:
     """Build a TokenResponse from a token endpoint body with ``access_token``.
 
-    ``token_type`` is kept as received, and is ``Bearer`` when absent. Any
-    value is kept and does not fail the grant. ``raw`` keeps the body as
-    received.
+    ``token_type`` is the value received, or ``Bearer`` when absent. An
+    unknown value does not fail the grant. ``raw`` is the body as received.
     """
     scope = data.get("scope")
     if isinstance(scope, str):

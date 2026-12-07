@@ -146,11 +146,11 @@ class AccessContext:
         with the longest path wins. A request under no resource is sent
         unchanged.
 
-        For a request under a resource, the client calls ``access`` when it
-        sends, so it uses a token set after the client was made. It places
-        the token with ``token_presentation`` and sends it as the last step
-        before ``transport``: it removes every ``Authorization`` header, and
-        each placed header, query parameter or cookie replaces any of that
+        The client calls ``access`` each time it sends a request under a
+        resource. It sees a token set after the client was made. As the last
+        step before ``transport``, it places the token with
+        ``token_presentation``. It removes every ``Authorization`` header.
+        Each placed header, query parameter or cookie replaces any of the same
         name. ``response.request``, httpx's log line and the request on an
         httpx error do not hold the placed values.
 
@@ -163,12 +163,12 @@ class AccessContext:
 
         Raises ``ResourceAccessError`` from ``access``, and
         ``CredentialPlacementError`` for the placement, origin, path and
-        redirect rules. Nothing is sent for a request that raises.
+        redirect rules. The client does not send a request that raises.
 
         ``transport`` is the httpx transport the client sends through.
-        Default: ``httpx.HTTPTransport()``, which does not read proxy
-        environment variables; pass ``httpx.HTTPTransport(proxy=...)`` for a
-        proxy.
+        The default is ``httpx.HTTPTransport()``, which does not read proxy
+        environment variables. For a proxy, pass
+        ``httpx.HTTPTransport(proxy=...)``.
 
         Example:
             with access.http_client() as client:

@@ -85,8 +85,8 @@ class TokenPresentation:
     """Where a token's credential goes on a request to its resource.
 
     Each map is name to value and may be empty. ``headers`` names compare
-    without regard to case; a ``scheme`` method, ``Bearer`` and ``Basic``
-    become ``Authorization``. ``query`` and ``cookies`` names keep the case
+    without regard to case. A ``scheme`` method, ``Bearer`` and ``Basic``
+    place ``Authorization``. ``query`` and ``cookies`` names keep the case
     the token response gave.
 
     The values are secrets. ``repr`` and ``str`` show the names in each map

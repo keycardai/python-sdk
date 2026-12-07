@@ -16,8 +16,8 @@ def http_origin(url: httpx.URL) -> tuple[str, str, int | None]:
     """The URL's scheme, host and port, compared by ASCII case only.
 
     The host is ``raw_host``: the IDNA-encoded ASCII name httpx connects to.
-    Two hosts are one origin only when httpx connects to the same name, so a
-    look-alike such as ``gİthub.com`` never matches ``github.com``.
+    Two hosts are one origin only when httpx connects to the same name. A
+    look-alike such as ``gİthub.com`` does not match ``github.com``.
 
     An absent port is the scheme's default, so ``https://a`` and
     ``https://a:443`` are one origin. The port is None only for a scheme

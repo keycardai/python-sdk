@@ -331,7 +331,7 @@ with access.http_client() as client:
     response = client.get("https://api.example.com/v1/items")
 ```
 
-A request to any other URL is sent unchanged. The client follows up to 10
+The client sends a request to any other URL unchanged. It follows up to 10
 redirects and sends the credential only to a hop under the same resource.
 It raises `CredentialPlacementError` for a token it cannot place, and the
 `ResourceAccessError` that `access()` raises for a resource without a token.

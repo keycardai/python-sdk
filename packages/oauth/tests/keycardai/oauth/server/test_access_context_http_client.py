@@ -245,8 +245,8 @@ def test_rows_27_to_35_and_48_refused_before_sending(send, access, url, error, k
 
 
 def test_row_48_literal_dot_segments_are_resolved_by_httpx():
-    # httpx resolves "." and ".." when it parses a URL, so the literal forms
-    # of row 48 never reach the client. The request goes to /b/x.
+    # httpx resolves "." and ".." when it parses a URL. The literal forms of
+    # row 48 never get to the client, and the request goes to /b/x.
     assert httpx.URL(f"{API}/a/../b/x").raw_path == b"/b/x"
     assert httpx.URL(f"{API}/a/./x").raw_path == b"/a/x"
 
@@ -548,7 +548,7 @@ def test_caller_auth_is_applied_once_like_httpx(send):
 @pytest.mark.parametrize("kind", ["sync", "async"])
 def test_hand_followed_redirect_does_not_reuse_the_plan(kind):
     # httpx copies request.extensions into response.next_request. Sending that
-    # request by hand starts a new chain, which must not reuse the old plan.
+    # request by hand starts a new chain with its own plan.
     server = Server({f"{API}/x": "https://evil.example/steal"})
     access = AccessContext({API: header_key()})
     transport = httpx.MockTransport(server)
@@ -588,8 +588,8 @@ def test_error_message_does_not_hold_a_placed_value(send):
 
 
 def test_token_and_error_for_one_resource_is_a_resource_error(send):
-    # set_bulk_tokens leaves a recorded error in place, so access() raises
-    # resource_error. The client raises the same error.
+    # set_bulk_tokens does not clear a recorded error. The client raises
+    # resource_error, as access() does.
     access = AccessContext()
     access.set_resource_error(API, {"message": "exchange failed"})
     access.set_bulk_tokens({API: header_key()})
