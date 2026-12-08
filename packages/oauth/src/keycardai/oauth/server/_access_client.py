@@ -17,7 +17,7 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-from urllib.parse import quote_plus, unquote, unquote_plus
+from urllib.parse import quote_plus, unquote_plus
 
 import httpx
 
@@ -52,6 +52,8 @@ _PLAN = "keycardai.oauth.placement"
 _NO_AUTH = httpx.Auth()
 
 _ESCAPE = re.compile(r"%([0-9A-Fa-f]{2})")
+# Only the escapes of "." and "/" can make a dot segment.
+_DOT_OR_SLASH = re.compile(r"%2([EeFf])")
 _UNRESERVED = frozenset(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
 )
@@ -595,12 +597,16 @@ def _resource_prefix(
 
 
 def _has_dot_segment(url: httpx.URL) -> bool:
-    """Whether the path, percent-decoded once, has a ``.`` or ``..`` segment.
+    """Whether the path has a ``.`` or ``..`` segment after one decoding pass.
 
-    Servers resolve dot segments in different ways. The client cannot tell
-    which resource such a request goes to.
+    The pass decodes ``%2E`` and ``%2F`` in either case, and no other escape.
+    ``url`` is the URL httpx sends. Servers resolve dot segments in different
+    ways. The client cannot tell which resource such a request goes to.
     """
-    return any(segment in (".", "..") for segment in unquote(_path_of(url)).split("/"))
+    path = _DOT_OR_SLASH.sub(
+        lambda match: "." if match.group(1) in "Ee" else "/", _path_of(url)
+    )
+    return any(segment in (".", "..") for segment in path.split("/"))
 
 
 def _valid_origin(resource: str) -> bool:
