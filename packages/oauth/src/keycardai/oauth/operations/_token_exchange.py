@@ -145,7 +145,9 @@ def parse_token_exchange_http_response(res: HttpResponse) -> TokenResponse:
             status_code=res.status,
         )
 
-    return token_response_from_json(data, res.headers)
+    return token_response_from_json(
+        data, res.headers, operation="POST /token (exchange)", status=res.status
+    )
 
 
 def exchange_token(

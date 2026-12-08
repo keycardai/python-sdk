@@ -9,9 +9,17 @@ import json
 
 import pytest
 
+from keycardai.oauth.exceptions import DeviceAuthorizationError, OAuthProtocolError
 from keycardai.oauth.http._wire import HttpResponse
+from keycardai.oauth.operations._authorize import (
+    parse_authorization_code_http_response,
+    parse_refresh_token_http_response,
+)
 from keycardai.oauth.operations._client_credentials import (
     parse_client_credentials_http_response,
+)
+from keycardai.oauth.operations._device_authorization import (
+    parse_device_token_http_response,
 )
 from keycardai.oauth.operations._token_exchange import (
     parse_token_exchange_http_response,
@@ -49,6 +57,11 @@ CASES = [
         {"token_type": "Bearer", "method": "header"},
         id="malformed-method-is-kept",
     ),
+    pytest.param(
+        {"token_type": None},
+        {"token_type": "Bearer"},
+        id="null-token-type-is-bearer",
+    ),
 ]
 
 
@@ -71,3 +84,30 @@ def test_rows_5a_to_5c_client_credentials_keeps_placement_members(members, expec
     token = parse_client_credentials_http_response(response(members))
     assert token.access_token == "secret"
     assert {name: getattr(token, name) for name in expected} == expected
+
+
+# Every grant parses with one function. Each case: the parser and the error
+# type it raises.
+PARSERS = [
+    pytest.param(parse_token_exchange_http_response, OAuthProtocolError, id="token-exchange"),
+    pytest.param(
+        parse_client_credentials_http_response, OAuthProtocolError, id="client-credentials"
+    ),
+    pytest.param(
+        parse_authorization_code_http_response, OAuthProtocolError, id="authorization-code"
+    ),
+    pytest.param(parse_refresh_token_http_response, OAuthProtocolError, id="refresh-token"),
+    pytest.param(parse_device_token_http_response, DeviceAuthorizationError, id="device"),
+]
+
+
+# Token Exchange row 31a.
+@pytest.mark.parametrize("token_type", [7, ["Bearer"], {"type": "Bearer"}, True])
+@pytest.mark.parametrize(("parse", "error"), PARSERS)
+def test_row_31a_token_type_that_is_not_a_string_fails_the_parse(parse, error, token_type):
+    with pytest.raises(error) as caught:
+        parse(response({"token_type": token_type}))
+    assert type(caught.value) is error
+    assert caught.value.error == "invalid_response"
+    assert caught.value.status_code == 200
+    assert "'token_type'" in caught.value.error_description

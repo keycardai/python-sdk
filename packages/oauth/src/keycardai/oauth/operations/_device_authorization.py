@@ -280,4 +280,10 @@ def parse_device_token_http_response(res: HttpResponse) -> TokenResponse:
         raise _invalid_response(
             operation, "Device token response is missing access_token", res.status
         )
-    return token_response_from_json(data, res.headers)
+    return token_response_from_json(
+        data,
+        res.headers,
+        operation=operation,
+        status=res.status,
+        error=DeviceAuthorizationError,
+    )

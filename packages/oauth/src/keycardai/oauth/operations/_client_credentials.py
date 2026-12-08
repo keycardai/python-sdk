@@ -134,7 +134,12 @@ def parse_client_credentials_http_response(res: HttpResponse) -> TokenResponse:
             status_code=res.status,
         )
 
-    return token_response_from_json(data, res.headers)
+    return token_response_from_json(
+        data,
+        res.headers,
+        operation="POST /token (client_credentials)",
+        status=res.status,
+    )
 
 
 def client_credentials_grant(

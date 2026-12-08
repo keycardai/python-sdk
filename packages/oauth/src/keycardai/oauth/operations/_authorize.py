@@ -205,7 +205,9 @@ def _parse_token_http_response(
             status_code=res.status,
         )
 
-    return token_response_from_json(data, res.headers)
+    return token_response_from_json(
+        data, res.headers, operation=operation, status=res.status
+    )
 
 
 def exchange_authorization_code(
