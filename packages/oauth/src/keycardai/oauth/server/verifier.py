@@ -30,6 +30,7 @@ from keycardai.oauth.exceptions import (
 )
 from keycardai.oauth.types.models import ClientConfig
 from keycardai.oauth.utils.jwt import (
+    _ml_dsa_backend_unavailable,
     fetch_jwks,
     get_claims,
     get_header,
@@ -124,6 +125,11 @@ class TokenVerifier:
             raise VerifierConfigError("audience must not be an empty list")
         if allowed_algorithms is None:
             allowed_algorithms = ["RS256"]
+        for algorithm in allowed_algorithms:
+            if _ml_dsa_backend_unavailable(algorithm):
+                raise VerifierConfigError(
+                    f"JWT algorithm is not supported by this runtime: {algorithm}"
+                )
         if cache_ttl is not None:
             warnings.warn(
                 "cache_ttl is deprecated; use key_ttl instead.",
@@ -287,7 +293,7 @@ class TokenVerifier:
         except ValueError as e:
             raise InvalidTokenError("Malformed JWT header") from e
         algorithm = header.get("alg")
-        if algorithm not in self.allowed_algorithms:
+        if algorithm == "none" or algorithm not in self.allowed_algorithms:
             raise InvalidTokenError(f"Unsupported JWT algorithm: {algorithm}")
         kid = header.get("kid")
         if not kid:
