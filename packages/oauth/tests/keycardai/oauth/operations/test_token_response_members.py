@@ -111,3 +111,19 @@ def test_row_31a_token_type_that_is_not_a_string_fails_the_parse(parse, error, t
     assert caught.value.error == "invalid_response"
     assert caught.value.status_code == 200
     assert "'token_type'" in caught.value.error_description
+
+
+# Each case: the scope received and the scope on the TokenResponse. An empty
+# scope is None.
+@pytest.mark.parametrize(
+    ("scope", "expected"),
+    [
+        pytest.param("a b", ["a", "b"], id="string"),
+        pytest.param("", None, id="empty-string"),
+        pytest.param(["a", "b"], ["a", "b"], id="list"),
+        pytest.param([], None, id="empty-list"),
+    ],
+)
+@pytest.mark.parametrize(("parse", "error"), PARSERS)
+def test_scope_is_a_list(parse, error, scope, expected):
+    assert parse(response({"scope": scope})).scope == expected

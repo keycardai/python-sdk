@@ -26,9 +26,11 @@ from keycardai.oauth import (
     Endpoints,
     TokenResponse,
     default_allow_redirect,
+    token_presentation,
 )
 from keycardai.oauth.http._wire import HttpRequest, HttpResponse
 from keycardai.oauth.server import AccessContext
+from keycardai.oauth.server._access_client import _Plan
 from keycardai.oauth.server.exceptions import ResourceAccessError
 from keycardai.oauth.server.token_exchange import exchange_tokens_for_resources
 
@@ -52,7 +54,8 @@ class Server:
     """Records each request and answers 302 for the URLs in ``redirects``.
 
     ``redirects`` maps a URL without its query to the ``Location`` to send.
-    Every other request gets 200.
+    Every other request gets 200. A request without a host goes on to
+    httpx's own transport, which refuses it before it connects.
     """
 
     def __init__(self, redirects=None, error=None):
@@ -64,6 +67,8 @@ class Server:
         self.sent.append(request)
         if self.error is not None:
             raise self.error("connection refused", request=request)
+        if not request.url.raw_host:
+            return httpx.HTTPTransport().handle_request(request)
         location = self.redirects.get(str(request.url.copy_with(query=None)))
         if location is not None:
             return httpx.Response(302, headers={"Location": location})
@@ -228,11 +233,6 @@ BEARER = TokenResponse(access_token=KEY, token_type="Bearer")
             "Keycard-API-Key", id="row-33c-ambiguous-resource",
         ),
         pytest.param(
-            AccessContext({f"{API}/mcp": header_key(), f"{API}/mcp/": BEARER}),
-            f"{API}/mcp/x", CredentialPlacementError, "ambiguous_resource", None,
-            id="row-33c-ambiguous-resource-two-token-types",
-        ),
-        pytest.param(
             resource_error_context(), f"{API}/x", ResourceAccessError, "resource_error",
             None, id="row-34-resource-error",
         ),
@@ -269,11 +269,6 @@ BEARER = TokenResponse(access_token=KEY, token_type="Bearer")
             f"{API}/a/%2E%2E%2Fb/x", CredentialPlacementError, "invalid_path",
             "Keycard-API-Key", id="row-48a-escaped-dot-dot-slash-upper",
         ),
-        pytest.param(
-            AccessContext({f"{API}/a": header_key()}),
-            "https://other.example/%2e%2e/x", CredentialPlacementError, "invalid_path",
-            None, id="row-48-dot-segment-under-no-resource",
-        ),
     ],
 )
 def test_rows_27_28_33c_to_35_48_48a_refused_before_sending(
@@ -283,9 +278,11 @@ def test_rows_27_28_33c_to_35_48_48a_refused_before_sending(
     with pytest.raises(error) as caught:
         send(access, url, server)
     assert server.sent == []
+    assert type(caught.value) is error
     if error is CredentialPlacementError:
         assert caught.value.reason == kind
         assert caught.value.token_type == token_type
+        assert f"for token_type {token_type!r}: " in str(caught.value)
         assert KEY not in str(caught.value)
     else:
         assert caught.value.error_type == kind
@@ -293,8 +290,12 @@ def test_rows_27_28_33c_to_35_48_48a_refused_before_sending(
 
 def test_ambiguous_resource_names_each_token_type(send):
     access = AccessContext({f"{API}/mcp": header_key(), f"{API}/mcp/": BEARER})
+    server = Server()
     with pytest.raises(CredentialPlacementError) as caught:
-        send(access, f"{API}/mcp/x", Server())
+        send(access, f"{API}/mcp/x", server)
+    assert server.sent == []
+    assert caught.value.reason == "ambiguous_resource"
+    assert caught.value.token_type is None
     assert str(caught.value) == (
         "credential placement ambiguous_resource: more than one resource has the "
         "longest path match for the request; their token types are 'Bearer', "
@@ -331,6 +332,10 @@ def test_row_48_literal_dot_segments_are_resolved_by_httpx():
         pytest.param({"http://[::1]:3000": "k1"}, "http://[::1]:3000/x", "k1", id="row-30-ipv6"),
         pytest.param({f"{API}:443": "k1"}, f"{API}/mcp", "k1", id="row-31-default-port"),
         pytest.param({f"{API}/a": "ka", f"{API}/a/b": "kb"}, f"{API}/a/b/c", "kb", id="row-33-longest"),
+        pytest.param(
+            {f"{API}/a/b": "kb", f"{API}/a": "ka"}, f"{API}/a/b/c", "kb",
+            id="row-33-longest-granted-first",
+        ),
         pytest.param({f"{API}/a": "ka", f"{API}/a/b": "kb"}, f"{API}/a/x", "ka", id="row-33-shorter"),
         pytest.param({f"{API}/a": "ka", f"{API}/a/b": "kb"}, f"{API}/ab", None, id="row-33-not-a-segment"),
         pytest.param({f"{API}/mcp/": "k1"}, f"{API}/mcp", "k1", id="row-33a-exact"),
@@ -359,17 +364,137 @@ def test_row_48_literal_dot_segments_are_resolved_by_httpx():
             id="row-49c-escaped-slash-is-not-a-boundary",
         ),
         pytest.param({f"{API}/%7Euser": "k1"}, f"{API}/~user/x", "k1", id="row-49d-unreserved-escape-decoded"),
+    ],
+)
+def test_rows_29_to_31_33_to_33b_49_to_49d_matching(send, resources, url, expected_key):
+    assert_matched(send, resources, url, expected_key)
+
+
+@pytest.mark.parametrize(
+    ("resources", "url", "expected_key"),
+    [
         pytest.param(
             {"https://github.com": "k1"}, "https://gİthub.com/x", None,
             id="look-alike-host-is-another-origin",
         ),
+        pytest.param(
+            {"https://[::1": "k1", API: "k2"}, f"{API}/x", "k2",
+            id="resource-that-does-not-parse-is-skipped",
+        ),
     ],
 )
-def test_rows_29_to_31_33_to_33b_49_to_49d_matching(send, resources, url, expected_key):
+def test_matching_the_rows_do_not_list(send, resources, url, expected_key):
+    assert_matched(send, resources, url, expected_key)
+
+
+def assert_matched(send, resources, url, expected_key):
     server = Server()
     access = AccessContext({resource: header_key(key) for resource, key in resources.items()})
     send(access, url, server)
+    assert len(server.sent) == 1
     assert header_values(server, "x-api-key") == ([expected_key] if expected_key else [])
+
+
+DOT_RESOURCES = {f"{API}/a": "ka", f"{API}/b": "kb"}
+NO_HOST = "Request URL is missing an 'http://' or 'https://' protocol."
+
+
+def dot_case(url, location, sent, outcome, case_id):
+    return pytest.param(url, location, sent, outcome, id=case_id)
+
+
+def hop(location, sent, outcome, case_id):
+    """A request to /a/1, which the server answers with 302 to ``location``."""
+    return dot_case(
+        f"{API}/a/1", location, [("/a/1", "ka"), *sent], outcome, f"location-{case_id}"
+    )
+
+
+# The dot-segment check reads the URL httpx sends: the request URL, or the
+# hop httpx builds from Location. httpx sends a backslash as it is. RFC 3986
+# does not read it as a path separator.
+# Each case: the request URL, the Location the server answers /a/1 with,
+# each request that reached the base transport as (raw path, X-API-Key), and
+# the outcome: None for 200, "invalid_path", or the httpx error raised.
+@pytest.mark.parametrize(
+    ("url", "location", "sent", "outcome"),
+    [
+        dot_case(f"{API}/a\\..\\b/x", None, [("/a\\..\\b/x", None)], None, "backslash-segment"),
+        dot_case(f"{API}/a/..\\b", None, [("/a/..\\b", "ka")], None, "backslash-after-dot-dot"),
+        *[
+            dot_case(f"{API}/a/.{char}./b/x", None, [], httpx.InvalidURL, name)
+            for name, char in [("tab", "\t"), ("lf", "\n"), ("cr", "\r")]
+        ],
+        dot_case(f" {API}/a/x", None, [(f"/%20{API}/a/x", None)], httpx.UnsupportedProtocol, "leading-space"),
+        dot_case(f"\x01{API}/a/x", None, [], httpx.InvalidURL, "leading-control-character"),
+        dot_case(
+            "https:\\\\api.example\\a\\..\\b", None,
+            [("/\\\\api.example\\a\\..\\b", None)], httpx.UnsupportedProtocol,
+            "backslashes-after-scheme",
+        ),
+        *[
+            dot_case(url, None, [("/api.example/a/x", None)], httpx.UnsupportedProtocol, name)
+            for name, url in [
+                ("no-slash-after-scheme", "https:api.example/a/x"),
+                ("one-slash-after-scheme", "https:/api.example/a/x"),
+                ("three-slashes-after-scheme", "https:///api.example/a/x"),
+            ]
+        ],
+        dot_case("https://u:p@api.example/a/../b/x", None, [("/b/x", "kb")], None, "userinfo"),
+        dot_case("HTTPS://api.example/a/../b/x", None, [("/b/x", "kb")], None, "upper-case-scheme"),
+        dot_case(f"{API}/a/.%2e/b", None, [], "invalid_path", "dot-and-escaped-dot"),
+        dot_case(f"{API}/a/%2E./b", None, [], "invalid_path", "escaped-dot-and-dot"),
+        dot_case(f"{API}/a/..%2Fb/x", None, [], "invalid_path", "dot-dot-and-escaped-slash"),
+        dot_case(f"{API}/a/x?q=/../", None, [("/a/x?q=/../", "ka")], None, "dot-dot-in-query"),
+        dot_case(f"{API}/a/..x", None, [("/a/..x", "ka")], None, "dot-dot-x-segment"),
+        dot_case(f"{API}/a/%252e%252e/b", None, [("/a/%252e%252e/b", "ka")], None, "decoded-once"),
+        dot_case(f"{API}/a/%ff/b", None, [("/a/%ff/b", "ka")], None, "escape-not-utf-8"),
+        dot_case(f"{API}/a/%zz/b", None, [("/a/%zz/b", "ka")], None, "malformed-escape"),
+        dot_case("https://other.example/%2e%2e/x", None, [], "invalid_path", "under-no-resource"),
+        hop("2", [("/a/2", "ka")], None, "relative"),
+        hop("../b/2", [("/b/2", None)], None, "relative-dot-dot"),
+        hop("/a/..\\b", [("/a/..\\b", "ka")], None, "backslash"),
+        hop("/a/.\t./b", [], httpx.RemoteProtocolError, "tab"),
+        hop(" /a/x", [("/a/%20/a/x", "ka")], None, "leading-space"),
+        hop("\x01/a/x", [], httpx.RemoteProtocolError, "leading-control-character"),
+        hop("https:\\\\api.example\\a\\..\\b", [], httpx.InvalidURL, "backslashes-after-scheme"),
+        hop("https:api.example/a/x", [], httpx.InvalidURL, "no-slash-after-scheme"),
+        hop("https:/api.example/a/x", [("/api.example/a/x", None)], None, "one-slash-after-scheme"),
+        hop("https:///api.example/a/x", [("/api.example/a/x", None)], None, "three-slashes-after-scheme"),
+        hop("https://u:p@api.example/a/../b", [("/b", None)], None, "userinfo"),
+        hop("HTTPS://api.example/a/../b", [("/b", None)], None, "upper-case-scheme"),
+        hop("/a/.%2e/b", [], "invalid_path", "dot-and-escaped-dot"),
+        hop("/a/%2E./b", [], "invalid_path", "escaped-dot-and-dot"),
+        hop("/a/x?q=/../", [("/a/x?q=/../", "ka")], None, "dot-dot-in-query"),
+        hop("/a/..x", [("/a/..x", "ka")], None, "dot-dot-x-segment"),
+    ],
+)
+def test_dot_segment_check_reads_the_url_httpx_sends(send, url, location, sent, outcome):
+    server = Server({f"{API}/a/1": location} if location is not None else None)
+    access = AccessContext({resource: header_key(key) for resource, key in DOT_RESOURCES.items()})
+    if outcome is None:
+        assert send(access, url, server).status_code == 200
+    elif outcome == "invalid_path":
+        with pytest.raises(CredentialPlacementError) as caught:
+            send(access, url, server)
+        assert caught.value.reason == "invalid_path"
+        assert caught.value.token_type == (None if "other.example" in url else "Keycard-API-Key")
+    else:
+        with pytest.raises(outcome) as caught:
+            send(access, url, server)
+        if outcome is httpx.UnsupportedProtocol:
+            # The request has no credential, so httpx's message is kept.
+            assert str(caught.value) == NO_HOST
+    assert [
+        (request.url.raw_path.decode("ascii"), request.headers.get("x-api-key"))
+        for request in server.sent
+    ] == sent
+
+
+def test_query_names_that_are_not_valid_escapes_are_kept(send):
+    server = Server()
+    send(AccessContext({API: query_key()}), f"{API}/mcp?%zz=1&%ff=2&api_key=old", server)
+    assert str(server.sent[0].url) == f"{API}/mcp?%zz=1&%ff=2&api_key={KEY}"
 
 
 def test_row_49a_path_keeps_its_escapes(send):
@@ -631,20 +756,68 @@ def test_row_52_client_works_without_the_access_context(kind):
     assert header_values(server, "x-api-key") == [KEY]
 
 
-def test_unfollowed_redirect_returns_scrubbed_location_without_the_plan(send):
+# Each case: the Location the server sends, and the Location and hop URL the
+# caller gets.
+@pytest.mark.parametrize(
+    ("location", "expected"),
+    [
+        pytest.param(
+            f"https://other.example/mcp?api_key={KEY}&x=1", "https://other.example/mcp?x=1",
+            id="placed-parameter-removed",
+        ),
+        pytest.param(
+            "https://other.example/mcp?x=1", "https://other.example/mcp?x=1",
+            id="no-placed-parameter",
+        ),
+    ],
+)
+def test_unfollowed_redirect_returns_scrubbed_location_without_the_plan(
+    send, location, expected
+):
     # httpx copies the request's extensions into response.next_request. The
     # plan holds the placed values. Neither request the client returns may
     # hold it.
-    server = Server({f"{API}/mcp": f"https://other.example/mcp?api_key={KEY}&x=1"})
+    server = Server({f"{API}/mcp": location})
     response = send(
         AccessContext({API: query_key()}), f"{API}/mcp", server, follow_redirects=False
     )
     assert response.status_code == 302
-    assert response.headers["Location"] == "https://other.example/mcp?x=1"
-    assert str(response.next_request.url) == "https://other.example/mcp?x=1"
+    assert response.headers["Location"] == expected
+    assert str(response.next_request.url) == expected
     assert "keycardai.oauth.placement" not in response.request.extensions
     assert "keycardai.oauth.placement" not in response.next_request.extensions
     assert len(server.sent) == 1
+
+
+@pytest.mark.parametrize("kind", ["sync", "async"])
+def test_streamed_response_is_returned_unread(kind):
+    def server(request):
+        return httpx.Response(200, stream=httpx.ByteStream(b"body"))
+
+    access = AccessContext({API: header_key()})
+    transport = httpx.MockTransport(server)
+    if kind == "sync":
+        with access.http_client(transport=transport) as client:
+            with client.stream("GET", f"{API}/x") as response:
+                assert not response.is_stream_consumed
+                assert response.read() == b"body"
+        return
+
+    async def go():
+        async with access.async_http_client(transport=transport) as client:
+            async with client.stream("GET", f"{API}/x") as response:
+                assert not response.is_stream_consumed
+                assert await response.aread() == b"body"
+
+    asyncio.run(go())
+
+
+def test_plan_repr_leaves_out_the_placed_values():
+    # The plan sits in request.extensions, which a caller can log.
+    plan = _Plan(
+        httpx.URL(f"{API}/x"), token_presentation(header_key()), True, frozenset()
+    )
+    assert repr(plan) == f"_Plan(url=URL('{API}/x'), credentialed=True)"
 
 
 def test_caller_auth_is_applied_once_like_httpx(send):

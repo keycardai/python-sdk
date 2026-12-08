@@ -11,6 +11,7 @@ from keycardai.oauth import (
     CredentialPlacementError,
     TokenPresentation,
     TokenResponse,
+    TokenType,
     default_allow_header,
     default_allow_redirect,
     token_presentation,
@@ -42,11 +43,10 @@ def allow_all(name):
 
 def place(response, allow_header=default_allow_header):
     presentation = token_presentation(response, allow_header=allow_header)
-    return (
-        {name.lower(): value for name, value in presentation.headers.items()},
-        dict(presentation.query),
-        dict(presentation.cookies),
-    )
+    headers = {name.lower(): value for name, value in presentation.headers.items()}
+    # Two names that differ only in case go out as two headers.
+    assert len(headers) == len(presentation.headers)
+    return headers, dict(presentation.query), dict(presentation.cookies)
 
 
 # Each case: the token response, the allow_header, and the headers, query and
@@ -181,12 +181,6 @@ def refusal(row, response, reason, allow_header=default_allow_header):
         refusal("18-mac", token("MAC", SECRET), "unsupported_token_type"),
         refusal("18-padded-bearer", token(" Bearer ", SECRET), "unsupported_token_type"),
         refusal("19-n-a", token("N_A", SECRET), "unsupported_token_type"),
-        refusal(
-            "19-non-ascii-case-fold",
-            # U+212A KELVIN SIGN lowercases to "k" outside ASCII.
-            token("Keycard-API-Key", SECRET, method={"in": "query", "name": "a"}),
-            "unsupported_token_type",
-        ),
         refusal("20-no-method", token("Keycard-API-Key", SECRET), "invalid_method"),
         refusal("21-method-not-object", api_key("header", SECRET), "invalid_method"),
         refusal("22-in-body", api_key({"in": "body", "name": "k"}, SECRET), "invalid_method"),
@@ -350,22 +344,89 @@ def refusal(row, response, reason, allow_header=default_allow_header):
             password(PLAID_METHOD, "user-id "),
             "invalid_credential",
         ),
-        refusal(
-            "query-key-not-utf-8",
-            api_key({"in": "query", "name": "api_key"}, "s3cr3t\ud800"),
-            "invalid_credential",
-        ),
     ],
 )
 def test_rows_18_to_47_refusals(response, allow_header, reason):
+    assert_refused(response, allow_header, reason, response.token_type)
+
+
+def assert_refused(response, allow_header, reason, token_type):
+    """The error, its reason and token type, and a message without secrets."""
     with pytest.raises(CredentialPlacementError) as caught:
         token_presentation(response, allow_header=allow_header)
     error = caught.value
+    assert type(error) is CredentialPlacementError
     assert error.reason == reason
+    assert error.token_type == token_type
     assert error.retryable is False
+    message = str(error)
+    assert f"for token_type {token_type!r}: " in message
     for secret in (response.access_token, response.username, response.user_id):
-        if secret and len(secret) > 2:
-            assert secret not in str(error)
+        if isinstance(secret, str) and len(secret) > 2:
+            assert secret not in message
+
+
+# Each case: a token response the rows do not list, the reason, and the
+# token_type the error names.
+@pytest.mark.parametrize(
+    ("response", "reason", "token_type"),
+    [
+        pytest.param(
+            # U+212A KELVIN SIGN lowercases to "k" outside ASCII.
+            token("Keycard-API-\u212aey", SECRET, method={"in": "query", "name": "a"}),
+            "unsupported_token_type", "Keycard-API-\u212aey",
+            id="non-ascii-case-fold",
+        ),
+        pytest.param(
+            token(7, SECRET), "unsupported_token_type", "7",
+            id="token-type-not-a-string",
+        ),
+        pytest.param(
+            token("Bearer", None), "invalid_credential", "Bearer",
+            id="bearer-no-access-token",
+        ),
+        pytest.param(
+            token("Bearer", 7), "invalid_credential", "Bearer",
+            id="access-token-not-a-string",
+        ),
+        pytest.param(
+            token("Basic", SECRET, user_id=7), "invalid_credential", "Basic",
+            id="user-id-not-a-string",
+        ),
+        pytest.param(
+            password(PLAID_METHOD, 7), "invalid_credential", "Keycard-Password",
+            id="username-not-a-string",
+        ),
+        pytest.param(
+            api_key({"in": "query", "name": "api_key"}, "s3cr3t\ud800"),
+            "invalid_credential", "Keycard-API-Key",
+            id="query-key-not-utf-8",
+        ),
+        pytest.param(
+            api_key({"in": "header", "name": 7}, SECRET),
+            "invalid_method", "Keycard-API-Key",
+            id="name-not-a-string",
+        ),
+        pytest.param(
+            password(
+                {
+                    "username": {"in": "header", "name": "X-User"},
+                    "password": {"in": "query", "name": ""},
+                }
+            ),
+            "invalid_method", "Keycard-Password",
+            id="empty-password-query-name",
+        ),
+    ],
+)
+def test_refusals_the_rows_do_not_list(response, reason, token_type):
+    assert_refused(response, default_allow_header, reason, token_type)
+
+
+def test_token_type_enum_member_is_placed():
+    response = api_key({"in": "header", "name": "X-API-Key"})
+    response.token_type = TokenType.KEYCARD_API_KEY
+    assert place(response) == ({"x-api-key": "k"}, {}, {})
 
 
 def test_none_token_is_refused_not_a_crash():
@@ -383,11 +444,21 @@ def test_none_token_is_refused_not_a_crash():
         ("https://a.example/x", "http://a.example/x", False),
         ("https://a.example/x", "https://b.example/x", False),
         ("https://a.example/x", "https://a.example:8443/x", False),
-        ("https://github.com/x", "https://gİthub.com/x", False),
     ],
 )
 def test_row_48_default_allow_redirect(from_url, to_url, allowed):
     assert default_allow_redirect(from_url, to_url) is allowed
+
+
+@pytest.mark.parametrize(
+    ("from_url", "to_url"),
+    [
+        pytest.param("https://github.com/x", "https://gİthub.com/x", id="look-alike-host"),
+        pytest.param("https://a.example/x", "https://[::1/x", id="url-does-not-parse"),
+    ],
+)
+def test_default_allow_redirect_refuses(from_url, to_url):
+    assert default_allow_redirect(from_url, to_url) is False
 
 
 def test_row_49_printed_forms_leave_out_secrets():
