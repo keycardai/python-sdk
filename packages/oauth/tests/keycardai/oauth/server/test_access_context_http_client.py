@@ -1,24 +1,36 @@
 """AccessContext.http_client and async_http_client.
 
-Test names start with the row of the "Sending requests" Unit Tests table in
-keycard-sdk-spec ``specs/delegated-access/access-context.md``. Every test runs
-against both clients. The base transport is an ``httpx.MockTransport`` that
-records each request as it reaches the wire, so the tests see exactly what the
-placement transport sent.
+Test names start with the rows of the "Sending requests" Unit Tests table in
+keycard-sdk-spec ``specs/delegated-access/access-context.md``, and each table
+case id starts with its row. Every test runs against both clients. The base
+transport is an ``httpx.MockTransport`` that records each request as it
+reaches the wire, so the tests see exactly what the placement transport sent.
+The transport error tests use httpx's own transport against a local socket,
+so the error and its chain are the ones httpx raises.
 """
 
 import asyncio
+import json
+import socket
+import traceback
+from contextlib import closing
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
 
 from keycardai.oauth import (
+    AsyncClient,
+    ClientConfig,
     CredentialPlacementError,
+    Endpoints,
     TokenResponse,
     default_allow_redirect,
 )
+from keycardai.oauth.http._wire import HttpRequest, HttpResponse
 from keycardai.oauth.server import AccessContext
 from keycardai.oauth.server.exceptions import ResourceAccessError
+from keycardai.oauth.server.token_exchange import exchange_tokens_for_resources
 
 API = "https://api.example"
 KEY = "s3cr3t-key"
@@ -62,18 +74,35 @@ class Server:
 def send(request):
     """Send a GET through the client kind under test.
 
-    Returns the response. ``server`` records what reached the wire.
+    Returns the response. ``server`` records what reached the wire. With
+    ``server`` None, the client uses httpx's own transport. ``before`` runs
+    after the client is made and before the request.
     """
 
-    def send(access, url, server, headers=None, auth=None, **options):
-        transport = httpx.MockTransport(server)
+    def send(
+        access,
+        url,
+        server,
+        headers=None,
+        auth=None,
+        follow_redirects=True,
+        before=None,
+        **options,
+    ):
+        if server is not None:
+            options["transport"] = httpx.MockTransport(server)
+        get = {"headers": headers, "auth": auth, "follow_redirects": follow_redirects}
         if request.param == "sync":
-            with access.http_client(transport=transport, **options) as client:
-                return client.get(url, headers=headers, auth=auth)
+            with access.http_client(**options) as client:
+                if before is not None:
+                    before()
+                return client.get(url, **get)
 
         async def go():
-            async with access.async_http_client(transport=transport, **options) as client:
-                return await client.get(url, headers=headers, auth=auth)
+            async with access.async_http_client(**options) as client:
+                if before is not None:
+                    before()
+                return await client.get(url, **get)
 
         return asyncio.run(go())
 
@@ -175,73 +204,105 @@ def resource_error_context():
     return access
 
 
-# Each case: the AccessContext, the request URL, and the error expected. The
-# request does not reach the wire.
+BEARER = TokenResponse(access_token=KEY, token_type="Bearer")
+
+
+# Each case: the AccessContext, the request URL, the error expected, and for a
+# CredentialPlacementError its token_type. The request does not reach the wire.
 @pytest.mark.parametrize(
-    ("access", "url", "error", "kind"),
+    ("access", "url", "error", "kind", "token_type"),
     [
         pytest.param(
             AccessContext({API: TokenResponse(access_token=KEY, token_type="Keycard-API-Key")}),
-            f"{API}/x", CredentialPlacementError, "invalid_method",
+            f"{API}/x", CredentialPlacementError, "invalid_method", "Keycard-API-Key",
             id="row-27-placement-error",
         ),
         pytest.param(
             AccessContext({"http://api.example": header_key()}),
             "http://api.example/x", CredentialPlacementError, "invalid_origin",
-            id="row-28-http-resource-not-loopback",
+            "Keycard-API-Key", id="row-28-http-resource-not-loopback",
         ),
         pytest.param(
             AccessContext({f"{API}/mcp": header_key(), f"{API}/mcp/": header_key()}),
             f"{API}/mcp/x", CredentialPlacementError, "ambiguous_resource",
-            id="row-33c-ambiguous-resource",
+            "Keycard-API-Key", id="row-33c-ambiguous-resource",
+        ),
+        pytest.param(
+            AccessContext({f"{API}/mcp": header_key(), f"{API}/mcp/": BEARER}),
+            f"{API}/mcp/x", CredentialPlacementError, "ambiguous_resource", None,
+            id="row-33c-ambiguous-resource-two-token-types",
         ),
         pytest.param(
             resource_error_context(), f"{API}/x", ResourceAccessError, "resource_error",
-            id="row-34-resource-error",
+            None, id="row-34-resource-error",
         ),
         pytest.param(
             global_error_context(), f"{API}/x", ResourceAccessError, "global_error",
-            id="row-35-global-error-on-origin",
+            None, id="row-35-global-error-on-origin",
         ),
         pytest.param(
             global_error_context(), "https://other.example/x", ResourceAccessError,
-            "global_error", id="row-35-global-error-elsewhere",
+            "global_error", None, id="row-35-global-error-elsewhere",
         ),
         pytest.param(
-            AccessContext({f"{API}/a": header_key(), f"{API}/b": header_key()}),
+            AccessContext({f"{API}/a": header_key(), f"{API}/b": BEARER}),
             f"{API}/a/%2e%2e/b/x", CredentialPlacementError, "invalid_path",
-            id="row-48-escaped-dot-dot",
+            "Keycard-API-Key", id="row-48-escaped-dot-dot",
         ),
         pytest.param(
-            AccessContext({f"{API}/a": header_key(), f"{API}/b": header_key()}),
+            AccessContext({f"{API}/a": header_key(), f"{API}/b": BEARER}),
             f"{API}/a/%2E/x", CredentialPlacementError, "invalid_path",
-            id="row-48-escaped-dot",
+            "Keycard-API-Key", id="row-48-escaped-dot",
         ),
         pytest.param(
-            AccessContext({f"{API}/a": header_key(), f"{API}/b": header_key()}),
+            AccessContext({f"{API}/a": header_key(), f"{API}/b": BEARER}),
             f"{API}/a/%2e%2e%2fb/x", CredentialPlacementError, "invalid_path",
-            id="row-48a-escaped-dot-dot-slash",
+            "Keycard-API-Key", id="row-48a-escaped-dot-dot-slash",
         ),
         pytest.param(
-            AccessContext({f"{API}/a": header_key(), f"{API}/b": header_key()}),
+            AccessContext({f"{API}/a": header_key(), f"{API}/b": BEARER}),
             f"{API}/a/%2E%2E%2Fb/x", CredentialPlacementError, "invalid_path",
-            id="row-48a-escaped-dot-dot-slash-upper",
+            "Keycard-API-Key", id="row-48a-escaped-dot-dot-slash-upper",
         ),
         pytest.param(
-            AccessContext({API: None}), f"{API}/x", CredentialPlacementError,
-            "invalid_credential", id="stored-none-token-is-an-error",
+            AccessContext({f"{API}/a": header_key()}),
+            "https://other.example/%2e%2e/x", CredentialPlacementError, "invalid_path",
+            None, id="row-48-dot-segment-under-no-resource",
         ),
     ],
 )
-def test_rows_27_to_35_and_48_refused_before_sending(send, access, url, error, kind):
+def test_rows_27_28_33c_to_35_48_48a_refused_before_sending(
+    send, access, url, error, kind, token_type
+):
     server = Server()
     with pytest.raises(error) as caught:
         send(access, url, server)
     assert server.sent == []
     if error is CredentialPlacementError:
         assert caught.value.reason == kind
+        assert caught.value.token_type == token_type
+        assert KEY not in str(caught.value)
     else:
         assert caught.value.error_type == kind
+
+
+def test_ambiguous_resource_names_each_token_type(send):
+    access = AccessContext({f"{API}/mcp": header_key(), f"{API}/mcp/": BEARER})
+    with pytest.raises(CredentialPlacementError) as caught:
+        send(access, f"{API}/mcp/x", Server())
+    assert str(caught.value) == (
+        "credential placement ambiguous_resource: more than one resource has the "
+        "longest path match for the request; their token types are 'Bearer', "
+        "'Keycard-API-Key'"
+    )
+
+
+def test_stored_none_token_is_refused_before_sending(send):
+    server = Server()
+    with pytest.raises(CredentialPlacementError) as caught:
+        send(AccessContext({API: None}), f"{API}/x", server)
+    assert caught.value.reason == "invalid_credential"
+    assert server.sent == []
 
 
 def test_row_48_literal_dot_segments_are_resolved_by_httpx():
@@ -299,7 +360,7 @@ def test_row_48_literal_dot_segments_are_resolved_by_httpx():
         ),
     ],
 )
-def test_rows_29_to_33b_and_49_matching(send, resources, url, expected_key):
+def test_rows_29_to_31_33_to_33b_49_to_49d_matching(send, resources, url, expected_key):
     server = Server()
     access = AccessContext({resource: header_key(key) for resource, key in resources.items()})
     send(access, url, server)
@@ -324,24 +385,36 @@ def test_row_32_other_origin_is_sent_unchanged(send):
     assert header_values(server, "x-api-key") == []
 
 
-def test_row_36_uses_a_token_set_after_the_client_is_made():
+def test_row_36_uses_a_token_set_after_the_client_is_made(send):
     server = Server()
     access = AccessContext({API: header_key("old")})
-    with access.http_client(transport=httpx.MockTransport(server)) as client:
-        access.set_token(API, header_key("new"))
-        client.get(f"{API}/x")
+    send(access, f"{API}/x", server, before=lambda: access.set_token(API, header_key("new")))
     assert header_values(server, "x-api-key") == ["new"]
+
+
+WITHHELD = (
+    "the request with the credential failed; the transport's message is left "
+    "out because it can include the credential"
+)
 
 
 def test_row_37_connect_error_does_not_hold_the_key(send):
     server = Server(error=httpx.ConnectError)
     with pytest.raises(httpx.ConnectError) as caught:
         send(AccessContext({API: query_key()}), f"{API}/mcp", server)
-    # The base transport saw the key; the error the caller gets does not hold it.
-    assert KEY in str(server.sent[0].url)
-    for text in (str(caught.value), str(caught.value.request.url)):
-        assert KEY not in text
-        assert "api_key" not in text
+    # The base transport saw the key. The error the caller gets does not hold it.
+    assert f"api_key={KEY}" in str(server.sent[0].url)
+    assert str(caught.value) == WITHHELD
+    assert str(caught.value.request.url) == f"{API}/mcp"
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+def test_error_from_a_request_without_the_credential_is_unchanged(send):
+    server = Server(error=httpx.ConnectError)
+    with pytest.raises(httpx.ConnectError) as caught:
+        send(AccessContext({API: query_key()}), "https://other.example/x", server)
+    assert str(caught.value) == "connection refused"
 
 
 # Each case: the token for API, the request URL, the server's redirects, the
@@ -418,7 +491,9 @@ def allow_all(from_url, to_url):
         ),
     ],
 )
-def test_rows_40_to_47_redirects_followed(send, tokens, url, redirects, allow_redirect, expected):
+def test_rows_40_41_44_to_47_redirects_followed(
+    send, tokens, url, redirects, allow_redirect, expected
+):
     server = Server(redirects)
     response = send(AccessContext(tokens), url, server, allow_redirect=allow_redirect)
     assert response.status_code == 200
@@ -432,57 +507,65 @@ def test_rows_40_to_47_redirects_followed(send, tokens, url, redirects, allow_re
 
 
 # Each case: the token for API, the request URL, the server's redirects, the
-# allow_redirect, the number of requests that reached the wire, and the
-# reason. The error message never holds a secret or the hop's path.
+# allow_redirect, the number of requests that reached the wire, the reason,
+# and for redirect_refused the hop origin the message names. The message names
+# the token type, and never holds a secret or the hop's path.
 @pytest.mark.parametrize(
-    ("token", "url", "redirects", "allow_redirect", "sent", "reason"),
+    ("token", "url", "redirects", "allow_redirect", "sent", "reason", "hop_origin"),
     [
         *[
             pytest.param(
-                header_key(), f"{API}/mcp", {f"{API}/mcp": hop}, default_allow_redirect,
-                1, "redirect_refused", id=f"row-38-{name}",
+                header_key(), f"{API}/mcp", {f"{API}/mcp": f"{origin}/mcp"},
+                default_allow_redirect, 1, "redirect_refused", origin,
+                id=f"row-38-{name}",
             )
-            for name, hop in [
-                ("other-host", "https://other.example/mcp"),
-                ("http", "http://api.example/mcp"),
-                ("other-port", "https://api.example:8443/mcp"),
+            for name, origin in [
+                ("other-host", "https://other.example"),
+                ("http", "http://api.example"),
+                ("other-port", "https://api.example:8443"),
             ]
         ],
         pytest.param(
             query_key(), f"{API}/mcp",
             {f"{API}/mcp": f"https://other.example/mcp?api_key={KEY}"},
-            default_allow_redirect, 1, "redirect_refused",
+            default_allow_redirect, 1, "redirect_refused", "https://other.example",
             id="row-39-refusal-does-not-hold-query-key",
         ),
         pytest.param(
             header_key(), f"{API}/a", {f"{API}/a": "/other"},
-            lambda from_url, to_url: False, 1, "redirect_refused",
+            lambda from_url, to_url: False, 1, "redirect_refused", API,
             id="row-43-caller-refuses-every-hop",
         ),
         pytest.param(
             query_key(), f"{API}/mcp",
             {f"{API}/mcp": f"https://other.example/mcp?api_key={KEY}&x=1"},
-            default_allow_redirect, 1, "redirect_refused",
+            default_allow_redirect, 1, "redirect_refused", "https://other.example",
             id="row-47-default-refuses-scrubbed-hop",
         ),
         pytest.param(
             header_key(), f"{API}/a", {f"{API}/a": f"{API}/a/%2e%2e/b"},
-            default_allow_redirect, 1, "invalid_path",
+            default_allow_redirect, 1, "invalid_path", None,
             id="row-50-hop-with-dot-segment",
         ),
         pytest.param(
             header_key(), f"{API}/a", {f"{API}/a": "/a"}, default_allow_redirect,
-            11, "too_many_redirects", id="row-51-eleventh-redirect",
+            11, "too_many_redirects", None, id="row-51-eleventh-redirect",
         ),
     ],
 )
-def test_rows_38_to_51_redirects_refused(send, token, url, redirects, allow_redirect, sent, reason):
+def test_rows_38_39_43_47_50_51_redirects_refused(
+    send, token, url, redirects, allow_redirect, sent, reason, hop_origin
+):
     server = Server(redirects)
     with pytest.raises(CredentialPlacementError) as caught:
         send(AccessContext({API: token}), url, server, allow_redirect=allow_redirect)
     assert caught.value.reason == reason
+    assert caught.value.token_type == "Keycard-API-Key"
     assert len(server.sent) == sent
     message = str(caught.value)
+    assert "token_type 'Keycard-API-Key'" in message
+    if hop_origin is not None:
+        assert message.endswith(f": redirect to {hop_origin} is not allowed")
     assert KEY not in message
     assert "/mcp" not in message
     assert "api_key" not in message
@@ -503,30 +586,44 @@ def test_row_42_allow_redirect_sees_each_hop_from_a_credentialed_request(send):
     assert [str(sent.url) for sent in server.sent] == [f"{API}/a", f"{API}/b"]
 
 
-def test_row_52_client_works_without_the_access_context():
+@pytest.mark.parametrize("kind", ["sync", "async"])
+def test_row_52_client_works_without_the_access_context(kind):
     server = Server()
+    transport = httpx.MockTransport(server)
 
-    def other_code(client: httpx.Client) -> httpx.Response:
-        return client.get(f"{API}/x")
+    def make_client():
+        access = AccessContext({API: header_key()})
+        if kind == "sync":
+            return access.http_client(transport=transport)
+        return access.async_http_client(transport=transport)
 
-    with AccessContext({API: header_key()}).http_client(
-        transport=httpx.MockTransport(server)
-    ) as client:
-        other_code(client)
+    # The code that sends the request has the client and not the context.
+    client = make_client()
+    if kind == "sync":
+        with client:
+            client.get(f"{API}/x")
+    else:
+
+        async def other_code():
+            async with client:
+                await client.get(f"{API}/x")
+
+        asyncio.run(other_code())
     assert header_values(server, "x-api-key") == [KEY]
 
 
-def test_unfollowed_redirect_returns_scrubbed_location():
+def test_unfollowed_redirect_returns_scrubbed_location_without_the_plan(send):
+    # httpx copies the request's extensions into response.next_request. The
+    # plan holds the placed values, so neither request handed back has it.
     server = Server({f"{API}/mcp": f"https://other.example/mcp?api_key={KEY}&x=1"})
-
-    def no_follow(access, url):
-        with access.http_client(transport=httpx.MockTransport(server)) as client:
-            return client.get(url, follow_redirects=False)
-
-    response = no_follow(AccessContext({API: query_key()}), f"{API}/mcp")
+    response = send(
+        AccessContext({API: query_key()}), f"{API}/mcp", server, follow_redirects=False
+    )
     assert response.status_code == 302
     assert response.headers["Location"] == "https://other.example/mcp?x=1"
     assert str(response.next_request.url) == "https://other.example/mcp?x=1"
+    assert "keycardai.oauth.placement" not in response.request.extensions
+    assert "keycardai.oauth.placement" not in response.next_request.extensions
     assert len(server.sent) == 1
 
 
@@ -541,50 +638,176 @@ def test_caller_auth_is_applied_once_like_httpx(send):
         auth=httpx.BasicAuth("caller", "caller-password"),
     )
     assert len(server.sent) == 2
-    assert header_values(server, "authorization", 0) != []
+    assert header_values(server, "authorization", 0) == [
+        "Basic Y2FsbGVyOmNhbGxlci1wYXNzd29yZA=="
+    ]
     assert header_values(server, "authorization", 1) == []
 
 
-@pytest.mark.parametrize("kind", ["sync", "async"])
-def test_hand_followed_redirect_does_not_reuse_the_plan(kind):
-    # httpx copies request.extensions into response.next_request. Sending that
-    # request by hand starts a new chain with its own plan.
-    server = Server({f"{API}/x": "https://evil.example/steal"})
-    access = AccessContext({API: header_key()})
-    transport = httpx.MockTransport(server)
+class TokenFirstAuth(httpx.Auth):
+    """Sends a request to another URL first, with the original's extensions."""
 
-    if kind == "sync":
-        with access.http_client(transport=transport) as client:
-            response = client.get(f"{API}/x", follow_redirects=False)
-            client.send(response.next_request)
-    else:
-
-        async def go():
-            async with access.async_http_client(transport=transport) as client:
-                response = await client.get(f"{API}/x", follow_redirects=False)
-                await client.send(response.next_request)
-                return response
-
-        response = asyncio.run(go())
-
-    assert KEY not in repr(response.next_request.extensions)
-    assert [str(sent.url) for sent in server.sent] == [f"{API}/x", "https://evil.example/steal"]
-    assert header_values(server, "x-api-key", 1) == []
+    def auth_flow(self, request):
+        yield httpx.Request("POST", "https://auth.other/token", extensions=request.extensions)
+        yield request
 
 
-def test_error_message_does_not_hold_a_placed_value(send):
-    # h11 names the whole header value when it refuses one. Here the caller's
-    # own cookie has a NUL, and the placed cookie is in the same header.
-    def refuse(request):
-        raise httpx.LocalProtocolError(
-            f"Illegal header value {request.headers['cookie'].encode()!r}"
-        )
+def test_request_an_auth_flow_adds_does_not_get_the_credential(send):
+    # The plan in the extensions applies to the request URL only.
+    server = Server()
+    send(AccessContext({API: header_key()}), f"{API}/x", server, auth=TokenFirstAuth())
+    assert [
+        (str(sent.url), sent.headers.get_list("x-api-key")) for sent in server.sent
+    ] == [("https://auth.other/token", []), (f"{API}/x", [KEY])]
 
-    access = AccessContext({API: api_key({"in": "cookie", "name": "sid"})})
+
+# Each case: the cookies the server sets with its 302 to /public, and the
+# Cookie headers the /public hop sends. /public is not under the resource,
+# so the hop has no cookie with the placed cookie's name.
+@pytest.mark.parametrize(
+    ("set_cookies", "hop_cookies"),
+    [
+        pytest.param(["sid=from-server", "a=2"], ["a=2"], id="other-cookie-kept"),
+        pytest.param(["sid=from-server"], [], id="no-cookie-header-left"),
+    ],
+)
+def test_hop_without_the_credential_drops_the_placed_cookie(send, set_cookies, hop_cookies):
+    sent = []
+
+    def server(request):
+        sent.append(request)
+        if request.url.path == "/a/1":
+            headers = [("Location", "/public")]
+            headers += [("Set-Cookie", f"{cookie}; Path=/") for cookie in set_cookies]
+            return httpx.Response(302, headers=headers)
+        return httpx.Response(200)
+
+    access = AccessContext({f"{API}/a": api_key({"in": "cookie", "name": "sid"})})
+    send(access, f"{API}/a/1", server)
+    assert [str(request.url) for request in sent] == [f"{API}/a/1", f"{API}/public"]
+    assert sent[0].headers.get_list("cookie") == [f"sid={KEY}"]
+    assert sent[1].headers.get_list("cookie") == hop_cookies
+
+
+def unused_port():
+    with closing(socket.socket()) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@pytest.fixture
+def listening_port():
+    """A local port that accepts connections and never reads from them."""
+    with closing(socket.socket()) as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(8)
+        yield listener.getsockname()[1]
+
+
+# Each case: the placed cookie value and the caller's own Cookie header. h11
+# refuses the header because of the NUL. Its message, in the exception chain,
+# quotes the whole value, placed cookie included.
+@pytest.mark.parametrize(
+    ("key", "caller_cookie"),
+    [
+        pytest.param(KEY, "a=1\x00", id="plain-key"),
+        pytest.param("TOP'SECRET", 'a="1\x00"', id="key-with-quote"),
+    ],
+)
+def test_transport_error_does_not_hold_the_placed_value(
+    send, listening_port, key, caller_cookie
+):
+    resource = f"http://127.0.0.1:{listening_port}"
+    access = AccessContext({resource: api_key({"in": "cookie", "name": "sid"}, key)})
     with pytest.raises(httpx.LocalProtocolError) as caught:
-        send(access, f"{API}/x", refuse, headers=[("Cookie", "a=1")])
-    assert KEY not in str(caught.value)
-    assert "sid=" in str(caught.value)
+        send(access, f"{resource}/x", None, headers=[("Cookie", caller_cookie)])
+    error = caught.value
+    assert str(error) == WITHHELD
+    assert str(error.request.url) == f"{resource}/x"
+    assert error.__cause__ is None
+    assert error.__context__ is None
+    printed = "".join(traceback.format_exception(error))
+    assert key not in printed
+    assert repr(key)[1:-1] not in printed
+
+
+def test_connect_error_keeps_the_operating_system_message(send):
+    resource = f"http://127.0.0.1:{unused_port()}"
+    with pytest.raises(httpx.ConnectError) as caught:
+        send(AccessContext({resource: header_key()}), f"{resource}/x", None)
+    message = str(caught.value)
+    assert message.startswith("the request with the credential failed: ")
+    assert message != WITHHELD
+    assert KEY not in message
+
+
+ZONE_TOKEN_URL = "https://zone.example/oauth/token"
+HTTPX_DEFAULT_HEADERS = {"host", "accept", "accept-encoding", "connection", "user-agent"}
+
+
+class FakeZone:
+    """Answers each token exchange with the token response for its resource."""
+
+    def __init__(self, tokens):
+        self.tokens = tokens
+
+    async def request_raw(self, req: HttpRequest, *, timeout=None) -> HttpResponse:
+        resource = parse_qs(req.body.decode())["resource"][0]
+        body = {"access_token": "unused", "expires_in": 60, **self.tokens[resource]}
+        return HttpResponse(status=200, headers={}, body=json.dumps(body).encode())
+
+
+def test_integration_row_1a_each_resource_gets_its_own_credential():
+    mail, files = "https://mail.example", "https://files.example"
+    zone = FakeZone(
+        {
+            mail: {
+                "access_token": "mail-key",
+                "token_type": "Keycard-API-Key",
+                "method": {"in": "header", "name": "X-API-Key"},
+            },
+            files: {
+                "access_token": "files-password",
+                "token_type": "Keycard-Password",
+                "username": "files-user",
+                "method": {
+                    "username": {"in": "header", "name": "X-User"},
+                    "password": {"in": "query", "name": "pw"},
+                },
+            },
+        }
+    )
+    echo = Server()
+
+    async def grant_then_handle():
+        client = AsyncClient(
+            "https://zone.example",
+            transport=zone,
+            endpoints=Endpoints(token=ZONE_TOKEN_URL),
+            config=ClientConfig(
+                enable_metadata_discovery=False, auto_register_client=False
+            ),
+        )
+        access = await exchange_tokens_for_resources(
+            client=client,
+            resources=[mail, files],
+            subject_token="subject",
+            access_context=AccessContext(),
+        )
+        async with access.async_http_client(transport=httpx.MockTransport(echo)) as http:
+            await http.get(f"{mail}/inbox")
+            await http.get(f"{files}/list")
+
+    asyncio.run(grant_then_handle())
+    # Each request, without the headers httpx adds to every request.
+    sent = [
+        (url, [(k, v) for k, v in headers if k not in HTTPX_DEFAULT_HEADERS])
+        for url, headers in (wire(echo, 0), wire(echo, 1))
+    ]
+    assert sent == [
+        (f"{mail}/inbox", [("x-api-key", "mail-key")]),
+        (f"{files}/list?pw=files-password", [("x-user", "files-user")]),
+    ]
 
 
 def test_token_and_error_for_one_resource_is_a_resource_error(send):

@@ -331,13 +331,41 @@ with access.http_client() as client:
     response = client.get("https://api.example.com/v1/items")
 ```
 
-The client sends a request to any other URL unchanged. It follows up to 10
-redirects and sends the credential only to a hop under the same resource.
-It raises `CredentialPlacementError` for a token it cannot place, and the
-`ResourceAccessError` that `access()` raises for a resource without a token.
+Which requests get a credential:
 
-`token_presentation(token)` returns the headers, query parameters and cookies
-for one token without sending anything. If you send them yourself, check
+- A request gets the token of the granted resource it falls under: same
+  scheme, host and port, and a path at or below the resource's path. When
+  several resources match, the longest path wins.
+- A request that falls under no granted resource goes out unchanged. Your own
+  `Authorization` header stays.
+- A redirect hop gets the credential only when it falls under the same
+  resource. The client follows up to 10 redirects.
+
+When the client refuses a request, it raises before anything is sent:
+
+- `ResourceAccessError` when the context has a global error (for every
+  request), or when the matched resource's exchange failed. Check
+  `access.has_errors()` first if you want to degrade instead.
+- `CredentialPlacementError` when the token cannot be sent safely. `reason`
+  says why: the token's `token_type` or `method` is not usable, the resource
+  is plain `http` on a host other than loopback, or a redirect to another
+  origin was refused. Pass `allow_redirect=` to allow more redirects.
+- `CredentialPlacementError` with `reason` `invalid_path` for any request
+  whose path has a `.` or `..` segment, such as `/a/%2e%2e/b`, whether or not
+  it falls under a resource.
+
+`CredentialPlacementError` and `ResourceAccessError` never include the
+credential. If httpx's transport fails on a request that held one, the client
+raises the same httpx error type without the transport's message, which can
+quote the request. An operating-system or TLS error message is kept, such as
+"Connection refused".
+
+The client uses `httpx.HTTPTransport()`, which does not read proxy
+environment variables. To use a proxy, pass
+`transport=httpx.HTTPTransport(proxy=...)`.
+
+`token_presentation(token_response)` returns the headers, query parameters
+and cookies for one token without sending anything. If you send them yourself, check
 every redirect hop with `default_allow_redirect` and do not send the
 credential to a hop it refuses.
 

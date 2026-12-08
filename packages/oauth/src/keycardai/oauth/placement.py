@@ -134,11 +134,11 @@ def default_allow_redirect(from_url: httpx.URL | str, to_url: httpx.URL | str) -
 
 
 def token_presentation(
-    token: TokenResponse | None,
+    token_response: TokenResponse | None,
     *,
     allow_header: Callable[[str], bool] = default_allow_header,
 ) -> TokenPresentation:
-    """Where ``token``'s credential goes on a request to its resource.
+    """Where ``token_response``'s credential goes on a request to its resource.
 
     - ``Bearer``, or no ``token_type``: ``Authorization: Bearer <access_token>``.
     - ``Basic``: ``Authorization: Basic base64(<user_id>:<access_token>)``.
@@ -154,9 +154,9 @@ def token_presentation(
     stricter check, refuses. ``AccessContext.http_client`` checks redirects
     for you.
     """
-    if token is None:
+    if token_response is None:
         raise CredentialPlacementError("invalid_credential", "token response is None")
-    return _Placement(token, allow_header).build()
+    return _Placement(token_response, allow_header).build()
 
 
 def token_type_name(token_type: Any) -> str:

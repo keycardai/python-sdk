@@ -163,7 +163,9 @@ class AccessContext:
 
         Raises ``ResourceAccessError`` from ``access``, and
         ``CredentialPlacementError`` for the placement, origin, path and
-        redirect rules. The client does not send a request that raises.
+        redirect rules. The client does not send a request that raises. A
+        transport error on a request that held the credential keeps its httpx
+        type, but not the transport's message, which can quote the request.
 
         ``transport`` is the httpx transport the client sends through.
         The default is ``httpx.HTTPTransport()``, which does not read proxy
@@ -202,3 +204,7 @@ class AccessContext:
     def _granted_resources(self) -> tuple[str, ...]:
         """Every resource with a token or a recorded error, each once."""
         return tuple(dict.fromkeys((*self._access_tokens, *self._resource_errors)))
+
+    def _granted_token(self, resource: str) -> TokenResponse | None:
+        """The token for ``resource``, or None. Does not raise."""
+        return self._access_tokens.get(resource)

@@ -76,14 +76,6 @@ class _Plan:
     def __repr__(self) -> str:
         return f"_Plan(url={self.url!r}, credentialed={self.credentialed})"
 
-    def secrets(self) -> list[str]:
-        """Each placed value, as it can appear in an error message."""
-        fields = self.presentation
-        values = [*fields.headers.values(), *fields.cookies.values()]
-        values += [quote_plus(value) for value in fields.query.values()]
-        values += fields.query.values()
-        return [form for value in values for form in (value, repr(value)[1:-1])]
-
 
 class _Router:
     """Matches requests to resources. Shared by the sync and async clients."""
@@ -102,7 +94,8 @@ class _Router:
         """The granted resource with the longest path ``url`` falls under."""
         origin = http_origin(url)
         path = _normalize_path(_path_of(url))
-        best, best_length, tied = None, -1, False
+        best: list[str] = []
+        best_length = -1
         for resource in self.access_context._granted_resources():
             prefix = _resource_prefix(resource, origin)
             if prefix is None:
@@ -110,15 +103,41 @@ class _Router:
             if path != prefix and not path.startswith(prefix + "/"):
                 continue
             if len(prefix) > best_length:
-                best, best_length, tied = resource, len(prefix), False
+                best, best_length = [resource], len(prefix)
             elif len(prefix) == best_length:
-                tied = True
-        if tied:
-            raise CredentialPlacementError(
-                "ambiguous_resource",
-                "more than one resource has the longest path match for the request",
-            )
-        return best
+                best.append(resource)
+        if len(best) > 1:
+            raise _ambiguous(self.token_types(best))
+        return best[0] if best else None
+
+    def token_type(self, resource: str | None) -> str | None:
+        """The type of the token for ``resource``, or None if it has none."""
+        if resource is None:
+            return None
+        token = self.access_context._granted_token(resource)
+        return token_type_name(token.token_type) if token is not None else None
+
+    def token_types(self, resources: Iterable[str]) -> list[str]:
+        """The distinct types of the tokens for ``resources``, sorted."""
+        types = {self.token_type(resource) for resource in resources}
+        return sorted(t for t in types if t is not None)
+
+
+def _ambiguous(token_types: list[str]) -> CredentialPlacementError:
+    """``ambiguous_resource`` for tied resources whose tokens have ``token_types``.
+
+    ``token_type`` is set when the tokens share one type. The message names
+    every type.
+    """
+    message = "more than one resource has the longest path match for the request"
+    if len(token_types) > 1:
+        names = ", ".join(repr(name) for name in token_types)
+        message += f"; their token types are {names}"
+    return CredentialPlacementError(
+        "ambiguous_resource",
+        message,
+        token_type=token_types[0] if len(token_types) == 1 else None,
+    )
 
 
 class _Chain:
@@ -147,17 +166,20 @@ class _Chain:
             raise ResourceAccessError(
                 error_type="global_error", error_details=access_context.get_error()
             )
-        if _has_dot_segment(url):
-            raise CredentialPlacementError(
-                "invalid_path", 'request path has a "." or ".." segment'
-            )
         resource = self._router.resource_for(url)
         if not self._started:
             self._started = True
             self._resource = resource
             self._credentialed = resource is not None
+            self._token_type = self._router.token_type(resource)
         elif resource != self._resource:
             self._credentialed = False
+        if _has_dot_segment(url):
+            raise CredentialPlacementError(
+                "invalid_path",
+                'request path has a "." or ".." segment',
+                token_type=self._token_type,
+            )
         if self._resource is None:
             return None
 
@@ -178,7 +200,9 @@ class _Chain:
         self._redirects += 1
         if self._redirects > MAX_REDIRECTS:
             raise CredentialPlacementError(
-                "too_many_redirects", f"stopped after {MAX_REDIRECTS} redirects"
+                "too_many_redirects",
+                f"stopped after {MAX_REDIRECTS} redirects",
+                token_type=self._token_type,
             )
         if self._credentialed and not self._router.allow_redirect(from_url, to_url):
             # The hop's path and query can hold a secret; name its origin only.
@@ -325,19 +349,34 @@ def _forget_plan(response: httpx.Response) -> httpx.Request | None:
     return hop
 
 
-def _scrub_error(exc: httpx.RequestError, plan: _Plan | None) -> None:
-    """Remove placed values from ``exc``'s message.
+def _without_message(
+    exc: httpx.RequestError, request: httpx.Request
+) -> httpx.RequestError:
+    """An error of ``exc``'s type for a request that held a placed credential.
 
-    h11 names the whole header value when it refuses one. A placed cookie
-    shares its header with the caller's cookies.
+    NEVER pass on the transport's message or its exception chain: either can
+    quote the request, placed values included. The text of an ``OSError`` in
+    the chain comes from the operating system or the TLS library, and is kept.
     """
-    if plan is None:
-        return
-    message = str(exc)
-    for secret in plan.secrets():
-        message = message.replace(secret, "[redacted]")
-    if message != str(exc):
-        exc.args = (message,)
+    os_error = _os_error(exc)
+    if os_error is not None:
+        message = f"the request with the credential failed: {os_error}"
+    else:
+        message = (
+            "the request with the credential failed; the transport's message "
+            "is left out because it can include the credential"
+        )
+    return type(exc)(message, request=request)
+
+
+def _os_error(exc: BaseException) -> OSError | None:
+    """The first ``OSError`` in ``exc``'s chain, or None."""
+    cause: BaseException | None = exc
+    while cause is not None:
+        if isinstance(cause, OSError):
+            return cause
+        cause = cause.__cause__ or cause.__context__
+    return None
 
 
 class _PlacingTransport(httpx.BaseTransport):
@@ -350,10 +389,14 @@ class _PlacingTransport(httpx.BaseTransport):
             response = self._base.handle_request(_prepare(request, plan))
         except httpx.RequestError as exc:
             exc.request = request
-            _scrub_error(exc, plan)
-            raise
-        _scrub_location(response, plan)
-        return response
+            if plan is None or not plan.credentialed:
+                raise
+            error = _without_message(exc, request)
+        else:
+            _scrub_location(response, plan)
+            return response
+        # Raised outside the except block, so the error has no __context__.
+        raise error
 
     def close(self) -> None:
         self._base.close()
@@ -369,10 +412,14 @@ class _AsyncPlacingTransport(httpx.AsyncBaseTransport):
             response = await self._base.handle_async_request(_prepare(request, plan))
         except httpx.RequestError as exc:
             exc.request = request
-            _scrub_error(exc, plan)
-            raise
-        _scrub_location(response, plan)
-        return response
+            if plan is None or not plan.credentialed:
+                raise
+            error = _without_message(exc, request)
+        else:
+            _scrub_location(response, plan)
+            return response
+        # Raised outside the except block, so the error has no __context__.
+        raise error
 
     async def aclose(self) -> None:
         await self._base.aclose()
