@@ -1,8 +1,9 @@
 """Token responses keep the members Credential Placement reads.
 
 Rows are from the Token Exchange and Client Credentials specs in
-keycard-sdk-spec. Both grants parse with one function, and each is tested
-against the same table.
+keycard-sdk-spec. Each spec's rows run against that grant's parser. Every
+grant parses with one function, so the cases no row lists run against every
+parser.
 """
 
 import json
@@ -31,38 +32,43 @@ PASSWORD_METHOD = {
     "password": {"in": "header", "name": "PLAID-SECRET"},
 }
 
-CASES = [
-    pytest.param(
+# Each case: the Token Exchange row, the Client Credentials row or None, the
+# response members, and the members expected on the TokenResponse.
+ROWS = [
+    (
+        "28", "5a",
         {"token_type": "Keycard-API-Key", "method": API_KEY_METHOD},
         {"token_type": "Keycard-API-Key", "method": API_KEY_METHOD},
-        id="api-key-keeps-method",
+        "api-key-keeps-method",
     ),
-    pytest.param(
+    (
+        "29", "5b",
         {"token_type": "Keycard-Password", "username": "u", "method": PASSWORD_METHOD},
         {"token_type": "Keycard-Password", "username": "u", "method": PASSWORD_METHOD},
-        id="password-keeps-username-and-method",
+        "password-keeps-username-and-method",
     ),
-    pytest.param(
+    (
+        "30", "5c",
         {"token_type": "Basic", "user_id": "svc"},
         {"token_type": "Basic", "user_id": "svc", "username": None, "method": None},
-        id="basic-keeps-user-id",
+        "basic-keeps-user-id",
     ),
-    pytest.param(
+    (
+        "31", None,
         {"token_type": "MAC"},
         {"token_type": "MAC", "user_id": None, "username": None, "method": None},
-        id="unknown-type-is-kept",
-    ),
-    pytest.param(
-        {"method": "header"},
-        {"token_type": "Bearer", "method": "header"},
-        id="malformed-method-is-kept",
-    ),
-    pytest.param(
-        {"token_type": None},
-        {"token_type": "Bearer"},
-        id="null-token-type-is-bearer",
+        "unknown-type-is-kept",
     ),
 ]
+
+
+def row_cases(column):
+    """The ROWS cases one spec lists, each id prefixed with its row there."""
+    return [
+        pytest.param(case[2], case[3], id=f"row-{case[column]}-{case[4]}")
+        for case in ROWS
+        if case[column] is not None
+    ]
 
 
 def response(members):
@@ -70,40 +76,38 @@ def response(members):
     return HttpResponse(status=200, headers={}, body=json.dumps(body).encode())
 
 
-# Token Exchange rows 28 to 31.
-@pytest.mark.parametrize(("members", "expected"), CASES)
+def assert_members(token, expected):
+    assert token.access_token == "secret"
+    assert {name: getattr(token, name) for name in expected} == expected
+
+
+@pytest.mark.parametrize(("members", "expected"), row_cases(0))
 def test_rows_28_to_31_token_exchange_keeps_placement_members(members, expected):
-    token = parse_token_exchange_http_response(response(members))
-    assert token.access_token == "secret"
-    assert {name: getattr(token, name) for name in expected} == expected
+    assert_members(parse_token_exchange_http_response(response(members)), expected)
 
 
-# Client Credentials rows 5a to 5c.
-@pytest.mark.parametrize(("members", "expected"), CASES)
+@pytest.mark.parametrize(("members", "expected"), row_cases(1))
 def test_rows_5a_to_5c_client_credentials_keeps_placement_members(members, expected):
-    token = parse_client_credentials_http_response(response(members))
-    assert token.access_token == "secret"
-    assert {name: getattr(token, name) for name in expected} == expected
+    assert_members(parse_client_credentials_http_response(response(members)), expected)
 
 
 # Every grant parses with one function. Each case: the parser and the error
-# type it raises.
-PARSERS = [
-    pytest.param(parse_token_exchange_http_response, OAuthProtocolError, id="token-exchange"),
-    pytest.param(
-        parse_client_credentials_http_response, OAuthProtocolError, id="client-credentials"
-    ),
-    pytest.param(
-        parse_authorization_code_http_response, OAuthProtocolError, id="authorization-code"
-    ),
-    pytest.param(parse_refresh_token_http_response, OAuthProtocolError, id="refresh-token"),
-    pytest.param(parse_device_token_http_response, DeviceAuthorizationError, id="device"),
-]
+# type it raises. ``prefix`` starts each id.
+def parsers(prefix=""):
+    return [
+        pytest.param(parse, error, id=f"{prefix}{name}")
+        for parse, error, name in [
+            (parse_token_exchange_http_response, OAuthProtocolError, "token-exchange"),
+            (parse_client_credentials_http_response, OAuthProtocolError, "client-credentials"),
+            (parse_authorization_code_http_response, OAuthProtocolError, "authorization-code"),
+            (parse_refresh_token_http_response, OAuthProtocolError, "refresh-token"),
+            (parse_device_token_http_response, DeviceAuthorizationError, "device"),
+        ]
+    ]
 
 
-# Token Exchange row 31a.
 @pytest.mark.parametrize("token_type", [7, ["Bearer"], {"type": "Bearer"}, True])
-@pytest.mark.parametrize(("parse", "error"), PARSERS)
+@pytest.mark.parametrize(("parse", "error"), parsers("row-31a-"))
 def test_row_31a_token_type_that_is_not_a_string_fails_the_parse(parse, error, token_type):
     with pytest.raises(error) as caught:
         parse(response({"token_type": token_type}))
@@ -111,6 +115,24 @@ def test_row_31a_token_type_that_is_not_a_string_fails_the_parse(parse, error, t
     assert caught.value.error == "invalid_response"
     assert caught.value.status_code == 200
     assert "'token_type'" in caught.value.error_description
+
+
+# Each case: response members the rows do not list, and the members expected
+# on the TokenResponse.
+@pytest.mark.parametrize(
+    ("members", "expected"),
+    [
+        pytest.param(
+            {"method": "header"}, {"token_type": "Bearer", "method": "header"},
+            id="malformed-method-is-kept",
+        ),
+        pytest.param({"token_type": None}, {"token_type": "Bearer"}, id="null-token-type-is-bearer"),
+        pytest.param({"token_type": "MAC"}, {"token_type": "MAC"}, id="unknown-type-is-kept"),
+    ],
+)
+@pytest.mark.parametrize(("parse", "error"), parsers())
+def test_members_the_rows_do_not_list(parse, error, members, expected):
+    assert_members(parse(response(members)), expected)
 
 
 # Each case: the scope received and the scope on the TokenResponse. An empty
@@ -124,6 +146,6 @@ def test_row_31a_token_type_that_is_not_a_string_fails_the_parse(parse, error, t
         pytest.param([], None, id="empty-list"),
     ],
 )
-@pytest.mark.parametrize(("parse", "error"), PARSERS)
+@pytest.mark.parametrize(("parse", "error"), parsers())
 def test_scope_is_a_list(parse, error, scope, expected):
     assert parse(response({"scope": scope})).scope == expected
