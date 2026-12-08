@@ -12,8 +12,10 @@ so the error and its chain are the ones httpx raises.
 import asyncio
 import json
 import socket
+import threading
 import traceback
 from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
 import httpx
@@ -922,6 +924,82 @@ def test_transport_error_does_not_hold_the_placed_value(
     printed = "".join(traceback.format_exception(error))
     assert key not in printed
     assert repr(key)[1:-1] not in printed
+
+
+class LocalHandler(BaseHTTPRequestHandler):
+    """Answers /a with 302 to /b, /missing with 404, and anything else with 200.
+
+    Records each request target in ``server.targets``.
+    """
+
+    def do_GET(self):
+        self.server.targets.append(self.path)
+        path = self.path.partition("?")[0]
+        if path == "/a":
+            self.send_response(302)
+            self.send_header("Location", "/b")
+        else:
+            self.send_response(404 if path == "/missing" else 200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def local_server():
+    """An HTTP server on a loopback port, run in a thread."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalHandler)
+    server.targets = []
+    thread = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+    )
+    thread.start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def urls_of(response):
+    """Every URL a caller can read from ``response`` and the requests it names."""
+    urls = [response.url, response.request.url]
+    for earlier in response.history:
+        urls += [earlier.url, earlier.request.url]
+    if response.next_request is not None:
+        urls.append(response.next_request.url)
+    return [str(url) for url in urls]
+
+
+# Each case: the request path, whether the client follows redirects, the
+# status returned, and the targets the server received. httpx's own
+# transport sends each request, so a URL httpx keeps is the URL it sent.
+@pytest.mark.parametrize(
+    ("path", "follow", "status", "targets"),
+    [
+        pytest.param("/x", True, 200, [f"/x?api_key={KEY}"], id="ok"),
+        pytest.param("/a", True, 200, [f"/a?api_key={KEY}", f"/b?api_key={KEY}"], id="followed"),
+        pytest.param("/a", False, 302, [f"/a?api_key={KEY}"], id="not-followed"),
+        pytest.param("/missing", True, 404, [f"/missing?api_key={KEY}"], id="not-found"),
+    ],
+)
+def test_returned_response_does_not_hold_the_query_key(
+    send, local_server, path, follow, status, targets
+):
+    resource = f"http://127.0.0.1:{local_server.server_port}"
+    response = send(
+        AccessContext({resource: query_key()}), f"{resource}{path}", None,
+        follow_redirects=follow,
+    )
+    assert response.status_code == status
+    assert local_server.targets == targets
+    printed = [*urls_of(response), repr(response), repr(response.request)]
+    assert all(KEY not in text for text in printed)
+    if status == 404:
+        with pytest.raises(httpx.HTTPStatusError) as caught:
+            response.raise_for_status()
+        assert KEY not in str(caught.value)
+        assert caught.value.request.url == response.request.url
 
 
 def test_connect_error_keeps_the_operating_system_message(send):
