@@ -339,7 +339,8 @@ Which requests get a credential:
 - A request that falls under no granted resource goes out unchanged. Your own
   `Authorization` header stays.
 - A redirect hop gets the credential only when it falls under the same
-  resource. The client follows up to 10 redirects.
+  resource. A hop that loses the credential also loses your `Authorization`
+  header. The client follows up to 10 redirects.
 
 When the client refuses a request, it raises before anything is sent:
 

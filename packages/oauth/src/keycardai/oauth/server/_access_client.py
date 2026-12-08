@@ -62,7 +62,8 @@ class _Plan:
     """What the transport does to the request for ``url``.
 
     ``credentialed`` True: apply ``presentation``. False: remove every
-    header, query parameter and cookie with the name of one of its fields.
+    ``Authorization`` header, and every header, query parameter and cookie
+    with the name of one of its fields.
     ``scrub_query`` names the query parameters removed from ``Location``.
     The transport ignores a plan whose ``url`` is not the request's URL.
     """
@@ -459,7 +460,7 @@ def _prepare(request: httpx.Request, plan: _Plan | None) -> httpx.Request:
         for name in sorted(fields.cookies):
             headers = _set_cookie(headers, name, fields.cookies[name])
     else:
-        headers = _without(headers, fields.headers)
+        headers = _without(headers, ["Authorization", *fields.headers])
         for name in fields.query:
             query = _drop_param(query, name)
         for name in fields.cookies:

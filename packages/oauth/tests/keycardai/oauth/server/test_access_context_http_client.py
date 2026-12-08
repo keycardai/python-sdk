@@ -198,9 +198,9 @@ def global_error_context():
     return access
 
 
-def resource_error_context():
+def resource_error_context(resource=API):
     access = AccessContext()
-    access.set_resource_error(API, {"message": "exchange failed"})
+    access.set_resource_error(resource, {"message": "exchange failed"})
     return access
 
 
@@ -235,6 +235,11 @@ BEARER = TokenResponse(access_token=KEY, token_type="Bearer")
         pytest.param(
             resource_error_context(), f"{API}/x", ResourceAccessError, "resource_error",
             None, id="row-34-resource-error",
+        ),
+        pytest.param(
+            resource_error_context("http://api.example"), "http://api.example/x",
+            ResourceAccessError, "resource_error", None,
+            id="row-34a-resource-error-before-invalid-origin",
         ),
         pytest.param(
             global_error_context(), f"{API}/x", ResourceAccessError, "global_error",
@@ -569,6 +574,20 @@ def test_rows_38_39_43_47_50_51_redirects_refused(
     assert KEY not in message
     assert "/mcp" not in message
     assert "api_key" not in message
+
+
+def test_row_46c_hop_without_the_credential_drops_authorization(send):
+    server = Server({f"{API}/a/1": "/public"})
+    send(
+        AccessContext({f"{API}/a": header_key()}),
+        f"{API}/a/1",
+        server,
+        headers=[("Authorization", "Bearer app")],
+    )
+    assert [
+        (str(sent.url), sent.headers.get_list("x-api-key"), sent.headers.get_list("authorization"))
+        for sent in server.sent
+    ] == [(f"{API}/a/1", [KEY], []), (f"{API}/public", [], [])]
 
 
 def test_row_42_allow_redirect_sees_each_hop_from_a_credentialed_request(send):

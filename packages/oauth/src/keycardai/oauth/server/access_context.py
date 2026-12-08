@@ -158,8 +158,8 @@ class AccessContext:
         when it falls under the same resource and every earlier hop had it.
         Before it follows a redirect from a request with the credential, it
         calls ``allow_redirect(from_url, to_url)``. It removes placed query
-        parameters from each ``Location``, and placed fields from any hop
-        without the credential.
+        parameters from each ``Location``. From any hop without the credential,
+        it removes the placed fields and every ``Authorization`` header.
 
         Raises ``ResourceAccessError`` from ``access``, and
         ``CredentialPlacementError`` for the placement, origin, path and
