@@ -102,11 +102,12 @@ class TokenResponse:
     raw: dict[str, Any] | None = field(default=None, repr=False)
     headers: dict[str, str] | None = field(default=None, repr=False)
 
-    # Credential placement. Kept as received; token_presentation checks them.
+    # Credential Placement reads these. The parser keeps them as received, and
+    # token_presentation checks them.
     user_id: str | None = field(default=None, repr=False)
-    """The user ID of a ``Basic`` credential. A secret."""
+    """The user ID of a ``Basic`` credential. It is a secret."""
     username: str | None = field(default=None, repr=False)
-    """The username of a ``Keycard-Password`` credential. A secret."""
+    """The username of a ``Keycard-Password`` credential. It is a secret."""
     method: Any = None
     """Where a ``Keycard-API-Key`` or ``Keycard-Password`` credential goes."""
 

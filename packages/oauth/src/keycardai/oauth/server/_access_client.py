@@ -1,11 +1,10 @@
 """HTTP clients that send each granted token to the resource it was granted for.
 
-The client-level request never holds the credential. The client decides, for
-each request and redirect hop, what to place, and passes that decision to its
-transport in a request extension. The transport applies it to a copy of the
-request, as the last step before the base transport sends it. httpx's request
-log line, ``response.request`` and the request on an httpx exception
-therefore never hold a placed value.
+The client-level request never holds the credential. For each request and
+redirect hop, the client puts a plan in a request extension. The transport
+applies the plan to a copy of the request, as the last step before the base
+transport sends it. httpx's request log line, ``response.request`` and the
+request on an httpx exception never hold a placed value.
 
 Spec: keycard-sdk-spec ``specs/delegated-access/access-context.md``, Sending
 requests, and ``specs/oauth-client/credential-placement.md``.
@@ -159,7 +158,7 @@ class _Chain:
     def plan(self, url: httpx.URL) -> _Plan | None:
         """The plan for the next request in the chain, or None to send it as is.
 
-        Raises before anything is sent.
+        It raises before the client sends anything.
         """
         access_context = self._router.access_context
         if access_context.has_error():
@@ -273,8 +272,8 @@ class AsyncAccessClient(httpx.AsyncClient):
     """An ``httpx.AsyncClient`` that sends each granted token to its resource.
 
     Build one with ``AccessContext.async_http_client``. It follows redirects
-    itself, up to 10, and applies the placement rules to every hop. Must be
-    used inside an event loop.
+    itself, up to 10, and applies the placement rules to every hop. Use it
+    inside an event loop.
     """
 
     def __init__(
@@ -354,9 +353,11 @@ def _without_message(
 ) -> httpx.RequestError:
     """An error of ``exc``'s type for a request that held a placed credential.
 
-    NEVER pass on the transport's message or its exception chain: either can
-    quote the request, placed values included. The text of an ``OSError`` in
-    the chain comes from the operating system or the TLS library, and is kept.
+    NEVER pass on the transport's message or its exception chain. Either can
+    quote the request, placed values included. Raise the result outside the
+    ``except`` block, so that it has no ``__context__``. The message keeps the
+    text of an ``OSError`` in the chain, which comes from the operating system
+    or the TLS library.
     """
     os_error = _os_error(exc)
     if os_error is not None:
@@ -395,7 +396,6 @@ class _PlacingTransport(httpx.BaseTransport):
         else:
             _scrub_location(response, plan)
             return response
-        # Raised outside the except block, so the error has no __context__.
         raise error
 
     def close(self) -> None:
@@ -418,7 +418,6 @@ class _AsyncPlacingTransport(httpx.AsyncBaseTransport):
         else:
             _scrub_location(response, plan)
             return response
-        # Raised outside the except block, so the error has no __context__.
         raise error
 
     async def aclose(self) -> None:

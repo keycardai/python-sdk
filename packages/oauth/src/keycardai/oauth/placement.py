@@ -354,7 +354,7 @@ class _Placement:
         """``value`` as a non-empty string that UTF-8 can encode."""
         if not isinstance(value, str) or value == "":
             raise self._refuse("invalid_credential", f"{label} is missing or empty")
-        # Checked, not caught: a UnicodeEncodeError holds the whole value.
+        # Check before encoding. A UnicodeEncodeError message holds the whole value.
         if _SURROGATE.search(value):
             raise self._refuse("invalid_credential", f"{label} is not valid UTF-8")
         return value

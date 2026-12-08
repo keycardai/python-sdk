@@ -4,7 +4,7 @@ Test names start with the rows of the "Sending requests" Unit Tests table in
 keycard-sdk-spec ``specs/delegated-access/access-context.md``, and each table
 case id starts with its row. Every test runs against both clients. The base
 transport is an ``httpx.MockTransport`` that records each request as it
-reaches the wire, so the tests see exactly what the placement transport sent.
+reaches the wire, so the tests see what the placement transport sent.
 The transport error tests use httpx's own transport against a local socket,
 so the error and its chain are the ones httpx raises.
 """
@@ -614,7 +614,8 @@ def test_row_52_client_works_without_the_access_context(kind):
 
 def test_unfollowed_redirect_returns_scrubbed_location_without_the_plan(send):
     # httpx copies the request's extensions into response.next_request. The
-    # plan holds the placed values, so neither request handed back has it.
+    # plan holds the placed values. Neither request the client returns may
+    # hold it.
     server = Server({f"{API}/mcp": f"https://other.example/mcp?api_key={KEY}&x=1"})
     response = send(
         AccessContext({API: query_key()}), f"{API}/mcp", server, follow_redirects=False

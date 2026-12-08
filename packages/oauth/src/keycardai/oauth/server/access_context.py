@@ -190,7 +190,7 @@ class AccessContext:
     ) -> httpx.AsyncClient:
         """An ``httpx.AsyncClient`` that sends each granted token to its resource.
 
-        Must be used inside an event loop. It follows the rules of
+        Use it inside an event loop. It follows the rules of
         ``http_client``. ``transport`` defaults to
         ``httpx.AsyncHTTPTransport()``.
 
