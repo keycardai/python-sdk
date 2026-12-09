@@ -1,3 +1,9 @@
+## 0.51.0-keycardai-oauth (2026-12-09)
+
+### BREAKING CHANGE
+
+- feat(keycardai-oauth)!: place Keycard-API-Key and Keycard-Password credentials (ECO-542) (#591)
+
 ## 0.50.0-keycardai-oauth (2026-12-08)
 - feat(keycardai-oauth): verify ML-DSA access tokens (#592)
 
