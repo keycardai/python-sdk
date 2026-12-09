@@ -28,7 +28,13 @@ MAX_RESPONSE_BODY_BYTES = 1_048_576
 # retryable. The set is public: classify a serialized error code by
 # membership in it.
 PERMANENT_ERROR_CODES: frozenset[str] = frozenset(
-    {"access_denied", "expired_token", "insufficient_authorization", "invalid_client"}
+    {
+        "access_denied",
+        "expired_token",
+        "insufficient_authorization",
+        "invalid_client",
+        "invalid_grant",
+    }
 )
 
 
@@ -161,6 +167,7 @@ class OAuthProtocolError(OAuthError):
         - ``insufficient_authorization``: the caller lacks the delegated
           authorization the exchange requires.
         - ``invalid_client``: client authentication failed.
+        - ``invalid_grant``: the grant or token is invalid, expired, or revoked.
 
         For ``invalid_response`` with an HTTP status code, ``2xx``, ``429``,
         and ``5xx`` are retryable and other statuses are not. Independent of
@@ -463,9 +470,7 @@ class RefreshGrantError(OAuthProtocolError):
     ``status_code`` is the HTTP status of the response. ``retryable`` is
     True for a 429 or a 5xx, whatever the code. Otherwise ``invalid_grant``
     is not retryable: the refresh token is expired, revoked, or unknown, and
-    the user must authorize again. Every other code follows
-    OAuthProtocolError. ``invalid_grant`` is not in PERMANENT_ERROR_CODES,
-    because it is permanent only on the refresh and device grants.
+    the user must authorize again. Classification follows OAuthProtocolError.
     """
 
     def __init__(
@@ -479,14 +484,6 @@ class RefreshGrantError(OAuthProtocolError):
     ):
         super().__init__(error, error_description, error_uri, operation, reason)
         self.status_code = status_code
-
-    @property
-    def retryable(self) -> bool:
-        if _is_transient_status(self.status_code):
-            return True
-        if self.error == "invalid_grant":
-            return False
-        return super().retryable
 
 
 class DeviceAuthorizationError(OAuthProtocolError):
@@ -498,8 +495,8 @@ class DeviceAuthorizationError(OAuthProtocolError):
 
     ``status_code`` is the HTTP status of the response. ``retryable`` is
     True for a 429 or a 5xx, whatever the code. Otherwise ``invalid_grant``
-    is not retryable, because only a new device authorization request
-    recovers. Every other code follows OAuthProtocolError.
+    is not retryable; the caller can poll with the client authentication
+    that started the flow. Classification follows OAuthProtocolError.
     """
 
     def __init__(
@@ -513,14 +510,6 @@ class DeviceAuthorizationError(OAuthProtocolError):
     ):
         super().__init__(error, error_description, error_uri, operation, reason)
         self.status_code = status_code
-
-    @property
-    def retryable(self) -> bool:
-        if _is_transient_status(self.status_code):
-            return True
-        if self.error == "invalid_grant":
-            return False
-        return super().retryable
 
 
 class TokenRevocationError(OAuthProtocolError):
@@ -533,8 +522,8 @@ class TokenRevocationError(OAuthProtocolError):
 
     ``status_code`` is the HTTP status of the response. ``retryable`` is
     inherited from OAuthProtocolError: True for a 429 or a 5xx, whatever the
-    code. Otherwise ``invalid_grant`` and ``unsupported_token_type`` are
-    retryable and ``invalid_client`` is not.
+    code. Otherwise ``unsupported_token_type`` is retryable and
+    ``invalid_client`` and ``invalid_grant`` are not.
     """
 
 

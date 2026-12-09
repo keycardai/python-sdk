@@ -204,7 +204,7 @@ class TestParseAuthorizationCodeHttpResponse:
         assert result.refresh_token is None
         assert result.id_token is None
 
-    def test_oauth_error(self):
+    def test_row_7_oauth_error(self):
         res = HttpResponse(
             status=400,
             headers={"Content-Type": "application/json"},
@@ -213,6 +213,8 @@ class TestParseAuthorizationCodeHttpResponse:
         with pytest.raises(OAuthProtocolError, match="invalid_grant") as exc_info:
             parse_authorization_code_http_response(res)
         assert exc_info.value.error_description == "Code expired"
+        assert exc_info.value.status_code == 400
+        assert exc_info.value.retryable is False
 
     def test_oauth_error_reason(self):
         res = HttpResponse(
@@ -432,7 +434,7 @@ class TestRefreshTokenGrant:
         )
         assert parse_refresh_token_http_response(res).refresh_token is None
 
-    def test_invalid_grant_is_a_non_retryable_refresh_grant_error(self):
+    def test_row_15_invalid_grant_is_a_non_retryable_refresh_grant_error(self):
         res = HttpResponse(
             status=400,
             headers={},
@@ -443,7 +445,7 @@ class TestRefreshTokenGrant:
         assert exc.value.error == "invalid_grant"
         assert exc.value.retryable is False
         assert isinstance(exc.value, OAuthProtocolError)
-        assert "invalid_grant" not in PERMANENT_ERROR_CODES
+        assert "invalid_grant" in PERMANENT_ERROR_CODES
 
     def test_refresh_grant_error_keeps_the_reason(self):
         res = HttpResponse(
