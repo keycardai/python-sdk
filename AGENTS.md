@@ -72,7 +72,7 @@ Conventional commits, `type(scope): description`. Squash merges, so the PR title
 ## Spec first
 
 - Behavior changes start as a PR in keycardai/keycard-sdk-spec (`specs/<area>/<name>.md`, with a Unit Tests table of rows and a Divergences section). Implement against the merged spec's rows.
-- Existing precedent: `packages/oauth/tests/keycardai/oauth/test_device_authorization.py` names tests `test_row_<n>_...` after the spec's unit test table; `server/test_workload_identity.py` cites its spec in the module docstring. Follow the row-naming form for new spec-driven tests.
+- Name spec-driven tests after the rows of the spec's unit test table. A test for one row is `test_row_<n>_...`. A table test names the rows it holds, as `test_rows_<n>_to_<m>_...` for consecutive rows or `test_rows_<n>_and_<m>_...`, and each case id starts with `row-<n>-`. Precedent: `packages/oauth/tests/keycardai/oauth/test_device_authorization.py`. `server/test_workload_identity.py` cites its spec in the module docstring.
 
 ## Testing rule
 

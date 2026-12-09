@@ -312,6 +312,64 @@ returns `active=False`; an OAuth error raises `OAuthProtocolError` with its
 code, description, and HTTP status. The SDK does not cache introspection
 results or retry requests.
 
+### Sending a Token to Its Resource
+
+A token response's `token_type` says how to send it: `Bearer`, `Basic`,
+`Keycard-API-Key` or `Keycard-Password`. The two Keycard types have a
+`method` that names the header, query parameter, cookie or authentication
+scheme each value goes in.
+
+`AccessContext.http_client()` returns an `httpx.Client` that sends each
+granted token to the resource it was granted for, in the place its
+`token_type` and `method` say. `async_http_client()` returns an
+`httpx.AsyncClient`.
+
+```python
+from keycardai.oauth.server import AccessContext
+
+with access.http_client() as client:
+    response = client.get("https://api.example.com/v1/items")
+```
+
+Which requests get a credential:
+
+- A request gets the token of the granted resource it falls under: same
+  scheme, host and port, and a path at or below the resource's path. When
+  several resources match, the longest path wins.
+- A request that falls under no granted resource goes out unchanged. Your own
+  `Authorization` header stays.
+- A redirect hop gets the credential only when it falls under the same
+  resource. A hop that loses the credential also loses your `Authorization`
+  header. The client follows up to 10 redirects.
+
+When the client refuses a request, it raises before anything is sent:
+
+- `ResourceAccessError` when the context has a global error (for every
+  request), or when the matched resource's exchange failed. Check
+  `access.has_errors()` first if you want to degrade instead.
+- `CredentialPlacementError` when the token cannot be sent safely. `reason`
+  says why: the token's `token_type` or `method` is not usable, the resource
+  is plain `http` on a host other than loopback, or a redirect to another
+  origin was refused. Pass `allow_redirect=` to allow more redirects.
+- `CredentialPlacementError` with `reason` `invalid_path` for any request
+  whose path has a `.` or `..` segment, such as `/a/%2e%2e/b`, whether or not
+  it falls under a resource.
+
+`CredentialPlacementError` and `ResourceAccessError` never include the
+credential. If httpx's transport fails on a request that held one, the client
+raises the same httpx error type without the transport's message, which can
+quote the request. An operating-system or TLS error message is kept, such as
+"Connection refused".
+
+The client uses `httpx.HTTPTransport()`, which does not read proxy
+environment variables. To use a proxy, pass
+`transport=httpx.HTTPTransport(proxy=...)`.
+
+`token_presentation(token_response)` returns the headers, query parameters
+and cookies for one token without sending anything. If you send them yourself, check
+every redirect hop with `default_allow_redirect` and do not send the
+credential to a hop it refuses.
+
 ## Features
 
 - **Token Exchange (RFC 8693)** - Exchange tokens for different audiences, scopes, or token types

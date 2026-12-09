@@ -123,6 +123,12 @@ class TokenType(str, Enum):
     # RFC 6750 - Bearer Token Usage
     BEARER = "Bearer"
 
+    # RFC 7617 Basic, and the Keycard types that say where the credential goes.
+    # Credential Placement sends each of them.
+    BASIC = "Basic"
+    KEYCARD_API_KEY = "Keycard-API-Key"
+    KEYCARD_PASSWORD = "Keycard-Password"
+
     # RFC 8693 Section 3 - Token Exchange token types
     ACCESS_TOKEN = "urn:ietf:params:oauth:token-type:access_token"
     REFRESH_TOKEN = "urn:ietf:params:oauth:token-type:refresh_token"

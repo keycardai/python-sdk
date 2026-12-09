@@ -13,14 +13,19 @@ _LOOPBACK_V6 = ipaddress.ip_address("::1")
 
 
 def http_origin(url: httpx.URL) -> tuple[str, str, int | None]:
-    """The URL's scheme, host and port, compared without regard to case.
+    """The URL's scheme, host and port, compared by ASCII case only.
+
+    The host is ``raw_host``: the IDNA-encoded ASCII name httpx connects to.
+    Two hosts are one origin only when httpx connects to the same name. A
+    look-alike such as ``gİthub.com`` does not match ``github.com``.
 
     An absent port is the scheme's default, so ``https://a`` and
     ``https://a:443`` are one origin. The port is None only for a scheme
     with no default.
     """
     scheme = url.scheme.lower()
-    return scheme, url.host.lower(), url.port or DEFAULT_PORTS.get(scheme)
+    host = url.raw_host.decode("ascii").lower()
+    return scheme, host, url.port or DEFAULT_PORTS.get(scheme)
 
 
 def is_loopback(host: str) -> bool:

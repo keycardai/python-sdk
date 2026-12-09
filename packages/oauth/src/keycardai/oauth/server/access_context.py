@@ -5,11 +5,15 @@ Errors are stored per-resource rather than raised, enabling
 partial-success scenarios where some resources succeed while others fail.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
+import httpx
+
+from keycardai.oauth.placement import default_allow_header, default_allow_redirect
 from keycardai.oauth.types.models import TokenResponse
 
+from ._access_client import AccessClient, AsyncAccessClient, _Router
 from .exceptions import ResourceAccessError
 
 
@@ -123,3 +127,85 @@ class AccessContext:
             )
 
         return self._access_tokens[resource]
+
+    def http_client(
+        self,
+        *,
+        allow_header: Callable[[str], bool] = default_allow_header,
+        allow_redirect: Callable[
+            [httpx.URL, httpx.URL], bool
+        ] = default_allow_redirect,
+        transport: httpx.BaseTransport | None = None,
+    ) -> httpx.Client:
+        """An ``httpx.Client`` that sends each granted token to its resource.
+
+        A request falls under a resource when the resource is an ``http`` or
+        ``https`` URL with the request's scheme, host and port, and the
+        request path is the resource path or starts with it followed by
+        ``/``. Of the resources with a token or a recorded error, the one
+        with the longest path wins. A request under no resource is sent
+        unchanged.
+
+        The client calls ``access`` each time it sends a request under a
+        resource. It sees a token set after the client was made. As the last
+        step before ``transport``, it places the token with
+        ``token_presentation``. It removes every ``Authorization`` header.
+        Each placed header, query parameter or cookie replaces any of the same
+        name. ``response.request``, httpx's log line and the request on an
+        httpx error do not hold the placed values.
+
+        The client follows up to 10 redirects. A hop gets the credential only
+        when it falls under the same resource and every earlier hop had it.
+        Before it follows a redirect from a request with the credential, it
+        calls ``allow_redirect(from_url, to_url)``. When a response has more
+        than one ``Location``, it keeps the first. It removes placed query
+        parameters from ``Location``. From any hop without the credential,
+        it removes the placed fields and every ``Authorization`` header.
+
+        Raises ``ResourceAccessError`` from ``access``, and
+        ``CredentialPlacementError`` for the placement, origin, path and
+        redirect rules. The client does not send a request that raises. A
+        transport error on a request that held the credential keeps its httpx
+        type, but not the transport's message, which can quote the request.
+
+        ``transport`` is the httpx transport the client sends through.
+        The default is ``httpx.HTTPTransport()``, which does not read proxy
+        environment variables. For a proxy, pass
+        ``httpx.HTTPTransport(proxy=...)``.
+
+        Example:
+            with access.http_client() as client:
+                response = client.get("https://api.example.com/v1/items")
+        """
+        router = _Router(self, allow_header, allow_redirect)
+        return AccessClient(router, transport)
+
+    def async_http_client(
+        self,
+        *,
+        allow_header: Callable[[str], bool] = default_allow_header,
+        allow_redirect: Callable[
+            [httpx.URL, httpx.URL], bool
+        ] = default_allow_redirect,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> httpx.AsyncClient:
+        """An ``httpx.AsyncClient`` that sends each granted token to its resource.
+
+        Use it inside an event loop. It follows the rules of
+        ``http_client``. ``transport`` defaults to
+        ``httpx.AsyncHTTPTransport()``.
+
+        Example:
+            async with access.async_http_client() as client:
+                response = await client.get("https://api.example.com/v1/items")
+        """
+        router = _Router(self, allow_header, allow_redirect)
+        return AsyncAccessClient(router, transport)
+
+    def _granted_resources(self) -> tuple[str, ...]:
+        """Every resource with a token or a recorded error, each once."""
+        return tuple(dict.fromkeys((*self._access_tokens, *self._resource_errors)))
+
+    def _granted_token(self, resource: str) -> TokenResponse | None:
+        """The token for ``resource``, or None. Does not raise."""
+        return self._access_tokens.get(resource)

@@ -13,6 +13,7 @@ from ..http._wire import HttpRequest, HttpResponse
 from ..http.auth import AuthStrategy, BasicAuth, MultiZoneBasicAuth
 from ..http.transport import AsyncHTTPTransport, HTTPTransport
 from ..types.models import TokenExchangeRequest, TokenResponse
+from ._token_response import token_response_from_json
 
 
 def resolve_token_exchange_auth_headers(
@@ -144,22 +145,8 @@ def parse_token_exchange_http_response(res: HttpResponse) -> TokenResponse:
             status_code=res.status,
         )
 
-    scope = data.get("scope")
-    if isinstance(scope, str):
-        scope = scope.split() if scope else None
-    elif isinstance(scope, list):
-        scope = scope if scope else None
-
-    return TokenResponse(
-        access_token=data["access_token"],
-        token_type=data.get("token_type", "Bearer"),
-        expires_in=data.get("expires_in"),
-        refresh_token=data.get("refresh_token"),
-        scope=scope,
-        issued_token_type=data.get("issued_token_type"),
-        subject_issuer=data.get("subject_issuer"),
-        raw=data,
-        headers=dict(res.headers),
+    return token_response_from_json(
+        data, res.headers, operation="POST /token (exchange)", status=res.status
     )
 
 

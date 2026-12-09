@@ -12,6 +12,7 @@ References:
 
 from dataclasses import dataclass
 from ssl import SSLCertVerificationError
+from typing import Literal
 
 import httpx
 
@@ -338,6 +339,62 @@ class AuthorizationServerDiscoveryError(OAuthError):
         if isinstance(self.cause, (OAuthHttpError, OAuthProtocolError)):
             return self.cause.status_code
         return None
+
+
+CredentialPlacementReason = Literal[
+    "unsupported_token_type",
+    "invalid_method",
+    "invalid_credential",
+    "invalid_origin",
+    "invalid_path",
+    "ambiguous_resource",
+    "too_many_redirects",
+    "redirect_refused",
+]
+
+
+class CredentialPlacementError(OAuthError):
+    """A credential is refused, or a request that would send it is not sent.
+
+    ``reason`` names the rule that failed:
+
+    - ``unsupported_token_type``: ``token_type`` is not ``Bearer``,
+      ``Basic``, ``Keycard-API-Key`` or ``Keycard-Password``.
+    - ``invalid_method``: ``method`` is missing or breaks a rule.
+    - ``invalid_credential``: a secret is missing or cannot be sent where
+      ``method`` puts it.
+    - ``invalid_origin``: the resource is an ``http`` URL whose host is not
+      loopback.
+    - ``invalid_path``: a request or redirect hop has a ``.`` or ``..`` path
+      segment.
+    - ``ambiguous_resource``: two resources have the longest path match for
+      a request.
+    - ``too_many_redirects``: a request got an 11th redirect.
+    - ``redirect_refused``: ``allow_redirect`` refused a redirect from a
+      request with the credential.
+
+    ``token_type`` is the token's type, or None for an error not tied to a
+    token. The message never includes a secret. Not retryable: the same call
+    fails the same way until the zone's configuration, the resource or the
+    redirect changes.
+    """
+
+    def __init__(
+        self,
+        reason: CredentialPlacementReason,
+        message: str,
+        *,
+        token_type: str | None = None,
+    ):
+        self.reason: CredentialPlacementReason = reason
+        self.token_type = token_type
+        if token_type is None:
+            super().__init__(f"credential placement {reason}: {message}")
+        else:
+            super().__init__(
+                f"credential placement {reason} for token_type {token_type!r}: "
+                f"{message}"
+            )
 
 
 class ConfigError(OAuthError):

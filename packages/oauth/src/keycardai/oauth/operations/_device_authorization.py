@@ -20,7 +20,7 @@ from ..http._transports import ResponseBodyDecodeError
 from ..http._wire import HttpRequest, HttpResponse
 from ..types.models import DeviceAuthorization, TokenResponse
 from ..types.oauth import GrantType
-from ._authorize import token_response_from_json
+from ._token_response import token_response_from_json
 
 DEVICE_AUTHORIZATION_OPERATION = "POST /device_authorization"
 DEVICE_TOKEN_OPERATION = "POST /token (device_code)"
@@ -280,4 +280,10 @@ def parse_device_token_http_response(res: HttpResponse) -> TokenResponse:
         raise _invalid_response(
             operation, "Device token response is missing access_token", res.status
         )
-    return token_response_from_json(data, res.headers)
+    return token_response_from_json(
+        data,
+        res.headers,
+        operation=operation,
+        status=res.status,
+        error=DeviceAuthorizationError,
+    )
