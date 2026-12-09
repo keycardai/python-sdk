@@ -791,6 +791,60 @@ def test_unfollowed_redirect_returns_scrubbed_location_without_the_plan(
     assert len(server.sent) == 1
 
 
+# A server answers the first request with 302 and two Location headers. Each
+# case: the request URL, the Location values, the allow_redirect, whether the
+# client follows redirects, the Location the caller gets, and the URLs that
+# reached the wire. The client keeps only the first Location. httpx joins
+# several into one value, which hides a placed parameter in a later one.
+@pytest.mark.parametrize(
+    ("url", "locations", "allow_redirect", "follow", "location", "sent"),
+    [
+        pytest.param(
+            f"{API}/mcp", ["https://other.example/landing?x=1", f"/mcp?api_key={KEY}"],
+            default_allow_redirect, False, "https://other.example/landing?x=1",
+            [f"{API}/mcp?api_key={KEY}"],
+            id="key-in-second-location",
+        ),
+        pytest.param(
+            f"{API}/mcp", [f"/v1/b?api_key={KEY}&y=1", "https://other.example/x"],
+            default_allow_redirect, False, "/v1/b?y=1",
+            [f"{API}/mcp?api_key={KEY}"],
+            id="key-in-first-location",
+        ),
+        pytest.param(
+            f"{API}/mcp", ["https://other.example/landing?x=1", f"/mcp?api_key={KEY}"],
+            allow_all, True, None,
+            [f"{API}/mcp?api_key={KEY}", "https://other.example/landing?x=1"],
+            id="allowed-hop-goes-to-first-location",
+        ),
+        pytest.param(
+            "https://other.example/x", ["/a", "/b"], default_allow_redirect, False, "/a",
+            ["https://other.example/x"],
+            id="request-without-the-credential",
+        ),
+    ],
+)
+def test_first_location_wins(send, url, locations, allow_redirect, follow, location, sent):
+    requests = []
+
+    def server(request):
+        requests.append(request)
+        if len(requests) > 1:
+            return httpx.Response(200)
+        return httpx.Response(302, headers=[("Location", value) for value in locations])
+
+    response = send(
+        AccessContext({API: query_key()}), url, server,
+        allow_redirect=allow_redirect, follow_redirects=follow,
+    )
+    assert [str(request.url) for request in requests] == sent
+    if location is not None:
+        assert response.headers.get_list("Location") == [location]
+        assert response.next_request.url == response.request.url.join(location)
+    else:
+        assert response.history[0].headers.get_list("Location") == [locations[0]]
+
+
 @pytest.mark.parametrize("kind", ["sync", "async"])
 def test_streamed_response_is_returned_unread(kind):
     def server(request):

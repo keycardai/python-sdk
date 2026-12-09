@@ -477,25 +477,34 @@ def _prepare(request: httpx.Request, plan: _Plan | None) -> httpx.Request:
 
 
 def _scrub_location(response: httpx.Response, plan: _Plan | None) -> None:
-    """Remove placed query parameters from the response's ``Location``.
+    """Keep only the first ``Location``, without placed query parameters.
 
-    The rest of the value keeps its bytes. httpx builds the next hop from the
-    scrubbed value.
+    RFC 9110 allows one ``Location``. httpx joins several into one value with
+    ``", "``, which hides a placed parameter in a later one. The rest of the
+    value keeps its bytes. httpx builds the next hop from the result.
     """
-    location = response.headers.get("Location")
-    if plan is None or not plan.scrub_query or location is None:
+    locations = response.headers.get_list("Location")
+    if not locations:
         return
+    location = locations[0]
+    if plan is not None:
+        location = _without_params(location, plan.scrub_query)
+    if len(locations) > 1 or location != locations[0]:
+        response.headers["Location"] = location
+
+
+def _without_params(location: str, names: Iterable[str]) -> str:
+    """``location`` without the query parameters named in ``names``."""
     rest, hash_mark, fragment = location.partition("#")
     base, question_mark, query = rest.partition("?")
     if not question_mark:
-        return
+        return location
     kept = query
-    for name in plan.scrub_query:
+    for name in names:
         kept = _drop_param(kept, name)
     if kept == query:
-        return
-    scrubbed = base + ("?" + kept if kept else "") + hash_mark + fragment
-    response.headers["Location"] = scrubbed
+        return location
+    return base + ("?" + kept if kept else "") + hash_mark + fragment
 
 
 def _without(

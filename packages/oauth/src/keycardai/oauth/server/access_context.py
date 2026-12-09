@@ -157,8 +157,9 @@ class AccessContext:
         The client follows up to 10 redirects. A hop gets the credential only
         when it falls under the same resource and every earlier hop had it.
         Before it follows a redirect from a request with the credential, it
-        calls ``allow_redirect(from_url, to_url)``. It removes placed query
-        parameters from each ``Location``. From any hop without the credential,
+        calls ``allow_redirect(from_url, to_url)``. When a response has more
+        than one ``Location``, it keeps the first. It removes placed query
+        parameters from ``Location``. From any hop without the credential,
         it removes the placed fields and every ``Authorization`` header.
 
         Raises ``ResourceAccessError`` from ``access``, and
