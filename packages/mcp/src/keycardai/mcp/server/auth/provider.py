@@ -126,6 +126,7 @@ class AuthProvider:
         *,
         introspect: bool = False,
         introspection_timeout: float = 10.0,
+        allowed_algorithms: list[str] | None = None,
     ):
         """Initialize the Keycard auth provider.
 
@@ -153,6 +154,9 @@ class AuthProvider:
                                 Also used for introspection when enabled.
             introspect: Check the status of each locally verified token after scope validation.
             introspection_timeout: Bound each status check, including discovery, in seconds.
+            allowed_algorithms: JWT signature algorithms accepted by the verifier.
+                Omit this to keep the verifier default (RS256 only). A supplied
+                list replaces that default; include "RS256" to accept RS256 tokens.
         """
         # Discover configuration from environment variables with explicit parameters taking priority
         zone_url = zone_url or os.getenv("KEYCARD_ZONE_URL")
@@ -181,6 +185,7 @@ class AuthProvider:
         self.issuer = self.zone_url or self.base_url
         self.mcp_server_name = mcp_server_name
         self.required_scopes = required_scopes
+        self.allowed_algorithms = allowed_algorithms
         self.mcp_server_url = mcp_server_url
         self.client_name = mcp_server_name or "MCP Server OAuth Client"
         self.enable_multi_zone = enable_multi_zone
@@ -362,6 +367,7 @@ class AuthProvider:
             enable_multi_zone=enable_multi_zone,
             audience=self.audience,
             client_factory=self.client_factory,
+            allowed_algorithms=self.allowed_algorithms,
         )
 
     def grant(
