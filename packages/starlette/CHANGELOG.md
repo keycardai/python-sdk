@@ -1,3 +1,6 @@
+## 0.21.0-keycardai-starlette (2026-12-10)
+- feat(keycardai-starlette): configure bearer signature algorithms (#598)
+
 ## 0.20.0-keycardai-starlette (2026-12-03)
 - feat(keycardai-starlette): export validate_credential (#587)
 
