@@ -4,12 +4,15 @@ Uses Starlette's TestClient to verify HTTP responses from the
 RFC 9728 / RFC 8414 discovery endpoints.
 """
 
+from contextlib import asynccontextmanager
 from unittest.mock import Mock, patch
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from starlette.applications import Starlette
-from starlette.responses import PlainTextResponse
+from starlette.responses import JSONResponse, PlainTextResponse
+from starlette.routing import Route, WebSocketRoute
 from starlette.testclient import TestClient
 
 from keycardai.oauth.server.verifier import TokenVerifier
@@ -298,6 +301,74 @@ class TestAuthMetadataMount:
             "/.well-known/oauth-protected-resource/any/path"
         )
         assert response.status_code == 200
+
+
+class TestProtectedRouterLifespan:
+    def test_lifespan_context(self, issuer):
+        events = []
+
+        @asynccontextmanager
+        async def lifespan(app):
+            assert app is inner
+            events.append("startup")
+            yield {"initialized": True}
+            events.append("shutdown")
+
+        async def endpoint(request):
+            return JSONResponse({"initialized": request.state.initialized})
+
+        inner = Starlette(routes=[Route("/", endpoint)], lifespan=lifespan)
+        app = protected_router(
+            issuer=issuer,
+            app=inner,
+            verifier=TokenVerifier(issuer=issuer, audience=issuer),
+            resource_identifier=issuer,
+        )
+
+        with TestClient(app) as client:
+            assert events == ["startup"]
+            assert client.get("/").json() == {"initialized": True}
+        assert events == ["startup", "shutdown"]
+
+    def test_startup_shutdown_hooks(self, issuer):
+        events = []
+
+        async def startup():
+            events.append("startup")
+
+        async def shutdown():
+            events.append("shutdown")
+
+        inner = FastAPI(on_startup=[startup], on_shutdown=[shutdown])
+        app = protected_router(
+            issuer=issuer,
+            app=inner,
+            verifier=TokenVerifier(issuer=issuer, audience=issuer),
+            resource_identifier=issuer,
+        )
+
+        with TestClient(app):
+            assert events == ["startup"]
+        assert events == ["startup", "shutdown"]
+
+
+@pytest.mark.parametrize("routes_only", [False, True])
+def test_protected_router_routes_websocket(issuer, routes_only):
+    async def endpoint(websocket):
+        await websocket.accept()
+        await websocket.send_text("ok")
+        await websocket.close()
+
+    inner = Starlette(routes=[WebSocketRoute("/ws", endpoint)])
+    protected = protected_router(
+        issuer=issuer,
+        app=inner,
+        verifier=TokenVerifier(issuer=issuer, audience=issuer),
+        resource_identifier=issuer,
+    )
+    app = Starlette(routes=protected) if routes_only else protected
+    with TestClient(app).websocket_connect("/ws") as websocket:
+        assert websocket.receive_text() == "ok"
 
 
 class TestProtectedRouterRequireAuthentication:
