@@ -9,7 +9,6 @@ Provides composable route builders for:
 
 from collections.abc import Sequence
 from re import compile as compile_pattern, escape
-from typing import overload
 from urllib.parse import unquote, urlsplit
 
 from keycardai.oauth.server.verifier import TokenVerifier
@@ -18,7 +17,7 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.routing import BaseRoute, Match, Mount, Route
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ..binding import (
     PROTECTED_RESOURCE_PATH,
@@ -421,28 +420,53 @@ def well_known_jwks_route(jwks: JsonWebKeySet) -> Route:
     )
 
 
-class _ProtectedRouter(Sequence[BaseRoute]):
+class _ProtectedRouter(list[BaseRoute]):
     def __init__(self, app: ASGIApp, routes: Sequence[BaseRoute]) -> None:
+        super().__init__(routes)
         self._app = app
-        self._routing_app = Starlette(routes=routes)
-
-    def __len__(self) -> int:
-        return len(self._routing_app.routes)
-
-    @overload
-    def __getitem__(self, index: int, /) -> BaseRoute: ...
-
-    @overload
-    def __getitem__(self, index: slice, /) -> Sequence[BaseRoute]: ...
-
-    def __getitem__(self, index: int | slice, /) -> BaseRoute | Sequence[BaseRoute]:
-        return self._routing_app.routes[index]
+        self._routing_app = Starlette()
+        self._routing_app.router.routes = self
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
-            await self._app(scope, receive, send)
+            await self._lifespan(scope, receive, send)
         else:
             await self._routing_app(scope, receive, send)
+
+    async def _lifespan(self, scope: Scope, receive: Receive, send: Send) -> None:
+        received_startup = False
+        answered_startup = False
+
+        async def receive_lifespan() -> Message:
+            nonlocal received_startup
+            message = await receive()
+            if message["type"] == "lifespan.startup":
+                received_startup = True
+            return message
+
+        async def send_lifespan(message: Message) -> None:
+            nonlocal answered_startup
+            if not answered_startup:
+                if message["type"] not in (
+                    "lifespan.startup.complete",
+                    "lifespan.startup.failed",
+                ):
+                    raise RuntimeError("Expected an ASGI lifespan startup response")
+                answered_startup = True
+            await send(message)
+
+        try:
+            await self._app(scope, receive_lifespan, send_lifespan)
+        except Exception:
+            if answered_startup:
+                raise
+
+        if not answered_startup:
+            if not received_startup:
+                await receive()
+            await send({"type": "lifespan.startup.complete"})
+            await receive()
+            await send({"type": "lifespan.shutdown.complete"})
 
 
 def protected_router(
@@ -501,7 +525,7 @@ def protected_router(
         introspection_timeout: Bound each status check, including discovery, in seconds.
 
     Returns:
-        An ASGI app that also acts as a sequence of routes, including the
+        An ASGI app that also acts as a list of routes, including the
         metadata mount and protected app mount.
 
     Example::

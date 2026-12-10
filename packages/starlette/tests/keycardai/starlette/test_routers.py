@@ -351,6 +351,65 @@ class TestProtectedRouterLifespan:
             assert events == ["startup"]
         assert events == ["startup", "shutdown"]
 
+    @pytest.mark.parametrize("lifespan_behavior", ["raise", "return", "http_response"])
+    def test_http_only_app(self, issuer, lifespan_behavior):
+        async def inner(scope, receive, send):
+            if scope["type"] == "lifespan":
+                if lifespan_behavior == "raise":
+                    raise AssertionError("Unsupported scope")
+                if lifespan_behavior == "return":
+                    assert (await receive())["type"] == "lifespan.startup"
+                    return
+            await PlainTextResponse("ok")(scope, receive, send)
+
+        app = protected_router(
+            issuer=issuer,
+            app=inner,
+            verifier=TokenVerifier(issuer=issuer, audience=issuer),
+            resource_identifier=issuer,
+        )
+
+        with TestClient(app) as client:
+            assert client.get("/").text == "ok"
+
+    def test_startup_failure_propagates(self, issuer):
+        @asynccontextmanager
+        async def lifespan(app):
+            raise RuntimeError("startup failed")
+            yield
+
+        app = protected_router(
+            issuer=issuer,
+            app=Starlette(lifespan=lifespan),
+            verifier=TokenVerifier(issuer=issuer, audience=issuer),
+            resource_identifier=issuer,
+        )
+
+        with pytest.raises(RuntimeError, match="startup failed"), TestClient(app):
+            pytest.fail("Startup failure was ignored")
+
+
+def test_protected_router_supports_list_operations(issuer):
+    async def health(request):
+        return PlainTextResponse("healthy")
+
+    app = protected_router(
+        issuer=issuer,
+        app=Starlette(),
+        verifier=TokenVerifier(issuer=issuer, audience=issuer, enable_multi_zone=True),
+        enable_multi_zone=True,
+        audience=issuer,
+    )
+    assert isinstance(app, list)
+    route = Route("/health", health)
+    composed = Starlette(routes=app + [route])
+    assert TestClient(composed).get("/health").text == "healthy"
+
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 404
+        app.append(route)
+        assert client.get("/health").text == "healthy"
+
 
 @pytest.mark.parametrize("routes_only", [False, True])
 def test_protected_router_routes_websocket(issuer, routes_only):
