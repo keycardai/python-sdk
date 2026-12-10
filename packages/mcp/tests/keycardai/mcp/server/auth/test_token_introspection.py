@@ -1,7 +1,9 @@
 """Bearer token verification middleware v8 conformance for the MCP provider."""
 
+import base64
 import json
 import time
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs
 
@@ -137,6 +139,47 @@ def assert_post(wire, bearer_header, credential_id, *, issuer=ISSUER, timeout=10
     assert parse_qs(request.body.decode()) == {
         "token": [bearer_header["Authorization"].removeprefix("Bearer ")]
     }
+
+
+@pytest.mark.parametrize("opt_in", [True, False])
+def test_row_26_provider_algorithm_allowlist(monkeypatch, opt_in):
+    vector_path = Path(__file__).parents[6] / (
+        "oauth/tests/keycardai/oauth/server/ml-dsa.json"
+    )
+    vectors = json.loads(vector_path.read_text(encoding="utf-8"))
+    vector = vectors["ML-DSA-65"]
+    header = vector["rfc_jws"].split(".")[0]
+    claims = json.dumps(vectors["claims"], separators=(",", ":")).encode()
+    payload = base64.urlsafe_b64encode(claims).decode().rstrip("=")
+    token = f"{header}.{payload}.{vector['access_token_signature']}"
+    monkeypatch.setattr(
+        "keycardai.oauth.server.verifier.time.time", lambda: vectors["clock"]
+    )
+    monkeypatch.setattr(TokenVerifier, "_discover_jwks_uri", lambda *a, **k: "/jwks")
+    monkeypatch.setattr(
+        "keycardai.oauth.server.verifier.fetch_jwks",
+        AsyncMock(return_value=[vector["jwk"]]),
+    )
+    auth = AuthProvider(
+        zone_url=vectors["trusted_issuer"],
+        audience=vectors["audience"],
+        **({"allowed_algorithms": ["ML-DSA-65"]} if opt_in else {}),
+    )
+    async def handler(request):
+        assert request.user.client_id == vectors["claims"]["client_id"]
+        return PlainTextResponse("handler")
+
+    app = Starlette(routes=[Route("/mcp", handler)])
+    server = Starlette(routes=auth.get_mcp_router(app))
+    response = TestClient(server, base_url=vectors["audience"]).get(
+        "/mcp", headers={"Authorization": f"Bearer {token}"}
+    )
+    if opt_in:
+        assert response.status_code == 200
+        assert response.text == "handler"
+    else:
+        assert response.status_code == 401
+        assert 'error="invalid_token"' in response.headers["WWW-Authenticate"]
 
 
 def assert_inactive(response):
