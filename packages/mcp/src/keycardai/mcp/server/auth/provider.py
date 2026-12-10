@@ -155,6 +155,8 @@ class AuthProvider:
             introspect: Check the status of each locally verified token after scope validation.
             introspection_timeout: Bound each status check, including discovery, in seconds.
             allowed_algorithms: JWT signature algorithms accepted by the verifier.
+                Omit this to keep the verifier default (RS256 only). A supplied
+                list replaces that default; include "RS256" to accept RS256 tokens.
         """
         # Discover configuration from environment variables with explicit parameters taking priority
         zone_url = zone_url or os.getenv("KEYCARD_ZONE_URL")
