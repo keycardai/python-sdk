@@ -24,6 +24,7 @@ from keycardai.langchain.auth import (
 )
 from keycardai.oauth.exceptions import ConfigError
 from keycardai.oauth.server import TokenVerifier
+from keycardai.oauth.server.exceptions import VerifierConfigError
 
 ZONE = "https://zone.example.test"
 RESOURCE = "https://agent.example.test"
@@ -87,6 +88,19 @@ def test_row_74_custom_verifier_with_allowlist_is_configuration_error():
     with pytest.raises(ConfigError, match="custom verifier"):
         zone_authenticator(
             zone_url=ZONE, resource=RESOURCE, verify=stub_verify, allowed_algorithms=[]
+        )
+
+
+def test_unavailable_algorithm_is_rejected_when_configuring_auth(monkeypatch):
+    monkeypatch.setattr(
+        "keycardai.oauth.server.verifier._ml_dsa_backend_unavailable",
+        lambda algorithm: algorithm == "ML-DSA-65",
+    )
+    with pytest.raises(VerifierConfigError, match="not supported.*ML-DSA-65"):
+        zone_authenticator(
+            zone_url=ZONE,
+            resource=RESOURCE,
+            allowed_algorithms=["RS256", "ML-DSA-65"],
         )
 
 

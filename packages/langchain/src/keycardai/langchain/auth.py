@@ -173,6 +173,8 @@ def zone_authenticator(
     zone_url = zone_url.rstrip("/")
     metadata_url = _metadata_url(zone_url)
     verifier: VerifyToken | None = verify
+    if allowed_algorithms is not None:
+        verifier = _zone_verify(zone_url, resource, allowed_algorithms)
 
     async def authenticate(headers: dict[bytes, bytes]) -> dict[str, Any]:
         token = _bearer(headers)
@@ -185,7 +187,7 @@ def zone_authenticator(
             )
         nonlocal verifier
         if verifier is None:
-            verifier = _zone_verify(zone_url, resource, allowed_algorithms)
+            verifier = _zone_verify(zone_url, resource, None)
         try:
             caller = await verifier(token)
         except Exception as exc:
