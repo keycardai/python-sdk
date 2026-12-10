@@ -17,7 +17,7 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.routing import BaseRoute, Match, Mount, Route
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..binding import (
     PROTECTED_RESOURCE_PATH,
@@ -429,44 +429,9 @@ class _ProtectedRouter(list[BaseRoute]):
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
-            await self._lifespan(scope, receive, send)
+            await self._app(scope, receive, send)
         else:
             await self._routing_app(scope, receive, send)
-
-    async def _lifespan(self, scope: Scope, receive: Receive, send: Send) -> None:
-        received_startup = False
-        answered_startup = False
-
-        async def receive_lifespan() -> Message:
-            nonlocal received_startup
-            message = await receive()
-            if message["type"] == "lifespan.startup":
-                received_startup = True
-            return message
-
-        async def send_lifespan(message: Message) -> None:
-            nonlocal answered_startup
-            if not answered_startup:
-                if message["type"] not in (
-                    "lifespan.startup.complete",
-                    "lifespan.startup.failed",
-                ):
-                    raise RuntimeError("Expected an ASGI lifespan startup response")
-                answered_startup = True
-            await send(message)
-
-        try:
-            await self._app(scope, receive_lifespan, send_lifespan)
-        except Exception:
-            if answered_startup:
-                raise
-
-        if not answered_startup:
-            if not received_startup:
-                await receive()
-            await send({"type": "lifespan.startup.complete"})
-            await receive()
-            await send({"type": "lifespan.shutdown.complete"})
 
 
 def protected_router(
@@ -498,7 +463,8 @@ def protected_router(
     MCP's ``protected_mcp_router``.
 
     Use the result as the top-level ASGI app to run the wrapped app's lifespan.
-    Passing it to ``Starlette(routes=...)`` does not run the wrapped app's lifespan.
+    An HTTP-only app must handle the ASGI lifespan scope in this form, or use
+    ``Starlette(routes=...)``, which does not run the wrapped app's lifespan.
 
     Args:
         issuer: OAuth issuer URL for metadata endpoints.

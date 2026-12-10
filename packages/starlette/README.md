@@ -192,12 +192,13 @@ metadata routes in one call. Useful when every route under some prefix needs
 the same protection (for example an MCP transport, an internal admin app).
 
 Use the result as the top-level ASGI app to run the wrapped app's lifespan.
-Passing it to `Starlette(routes=...)` does not run the wrapped app's lifespan.
+An HTTP-only app must handle the ASGI lifespan scope in this form, or use
+`Starlette(routes=...)`, which does not run the wrapped app's lifespan.
 
 ```python
 from keycardai.starlette import protected_router
 
-inner = build_my_api()  # any ASGI app
+inner = build_my_api()  # ASGI app that handles lifespan
 
 app = protected_router(
     issuer=auth.issuer,

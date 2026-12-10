@@ -351,15 +351,29 @@ class TestProtectedRouterLifespan:
             assert events == ["startup"]
         assert events == ["startup", "shutdown"]
 
-    @pytest.mark.parametrize("lifespan_behavior", ["raise", "return", "http_response"])
-    def test_http_only_app(self, issuer, lifespan_behavior):
+    @pytest.mark.parametrize(
+        ("raises", "error"), [(True, RuntimeError), (False, TypeError)]
+    )
+    def test_startup_without_reply_fails(self, issuer, raises, error):
         async def inner(scope, receive, send):
-            if scope["type"] == "lifespan":
-                if lifespan_behavior == "raise":
-                    raise AssertionError("Unsupported scope")
-                if lifespan_behavior == "return":
-                    assert (await receive())["type"] == "lifespan.startup"
-                    return
+            assert scope["type"] == "lifespan"
+            assert (await receive())["type"] == "lifespan.startup"
+            if raises:
+                raise RuntimeError("startup crashed before replying")
+
+        app = protected_router(
+            issuer=issuer,
+            app=inner,
+            verifier=TokenVerifier(issuer=issuer, audience=issuer),
+            resource_identifier=issuer,
+        )
+
+        with pytest.raises(error), TestClient(app):
+            pytest.fail("Startup completed without a lifespan reply")
+
+    def test_routes_accept_http_only_app(self, issuer):
+        async def inner(scope, receive, send):
+            assert scope["type"] == "http"
             await PlainTextResponse("ok")(scope, receive, send)
 
         app = protected_router(
@@ -369,7 +383,7 @@ class TestProtectedRouterLifespan:
             resource_identifier=issuer,
         )
 
-        with TestClient(app) as client:
+        with TestClient(Starlette(routes=app)) as client:
             assert client.get("/").text == "ok"
 
     def test_startup_failure_propagates(self, issuer):
