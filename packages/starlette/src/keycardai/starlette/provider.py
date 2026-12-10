@@ -180,6 +180,8 @@ class AuthProvider:
                 credential that owns the resource.
             introspection_timeout: Bound each status check, including discovery, in seconds.
             allowed_algorithms: JWT signature algorithms accepted by the verifier.
+                Omit this to keep the verifier default (RS256 only). A supplied
+                list replaces that default; include "RS256" to accept RS256 tokens.
         """
         zone_url = zone_url or os.getenv("KEYCARD_ZONE_URL")
         zone_id = zone_id or _deprecated_zone_env("KEYCARD_ZONE_ID")
