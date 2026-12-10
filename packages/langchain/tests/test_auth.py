@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import base64
+import json
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from langgraph_sdk import Auth
@@ -18,6 +22,8 @@ from keycardai.langchain.auth import (
     install_owner_authorization,
     zone_authenticator,
 )
+from keycardai.oauth.exceptions import ConfigError
+from keycardai.oauth.server import TokenVerifier
 
 ZONE = "https://zone.example.test"
 RESOURCE = "https://agent.example.test"
@@ -41,6 +47,47 @@ def headers(authorization: str | None) -> dict[bytes, bytes]:
     if authorization is None:
         return {b"content-type": b"application/json"}
     return {b"authorization": authorization.encode()}
+
+
+@pytest.mark.parametrize("opt_in", [True, False])
+async def test_row_73_default_verifier_algorithm_allowlist(monkeypatch, opt_in):
+    vector_path = Path(__file__).parents[2] / (
+        "oauth/tests/keycardai/oauth/server/ml-dsa.json"
+    )
+    vectors = json.loads(vector_path.read_text(encoding="utf-8"))
+    vector = vectors["ML-DSA-65"]
+    header = vector["rfc_jws"].split(".")[0]
+    claims = json.dumps(vectors["claims"], separators=(",", ":")).encode()
+    payload = base64.urlsafe_b64encode(claims).decode().rstrip("=")
+    token = f"{header}.{payload}.{vector['access_token_signature']}"
+    monkeypatch.setattr(
+        "keycardai.oauth.server.verifier.time.time", lambda: vectors["clock"]
+    )
+    monkeypatch.setattr(TokenVerifier, "_discover_jwks_uri", lambda *a, **k: "/jwks")
+    monkeypatch.setattr(
+        "keycardai.oauth.server.verifier.fetch_jwks",
+        AsyncMock(return_value=[vector["jwk"]]),
+    )
+    authenticate = zone_authenticator(
+        zone_url=vectors["trusted_issuer"],
+        resource=vectors["audience"],
+        **({"allowed_algorithms": ["ML-DSA-65"]} if opt_in else {}),
+    )
+    if opt_in:
+        caller = await authenticate(headers=headers(f"Bearer {token}"))
+        assert caller["identity"] == vectors["claims"]["sub"]
+    else:
+        with pytest.raises(HTTPException) as caught:
+            await authenticate(headers=headers(f"Bearer {token}"))
+        assert caught.value.status_code == 401
+        assert 'error="invalid_token"' in caught.value.headers["WWW-Authenticate"]
+
+
+def test_row_74_custom_verifier_with_allowlist_is_configuration_error():
+    with pytest.raises(ConfigError, match="custom verifier"):
+        zone_authenticator(
+            zone_url=ZONE, resource=RESOURCE, verify=stub_verify, allowed_algorithms=[]
+        )
 
 
 async def test_valid_bearer_yields_identity_and_raw_token() -> None:
