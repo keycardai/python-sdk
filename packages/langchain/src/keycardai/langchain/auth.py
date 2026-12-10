@@ -40,6 +40,8 @@ from langgraph_sdk import Auth
 from langgraph_sdk.auth import is_studio_user
 from starlette.exceptions import HTTPException
 
+from keycardai.oauth.exceptions import ConfigError
+
 from .middleware import OWNER_KEY, SUBJECT_TOKEN_FIELD
 
 __all__ = [
@@ -101,12 +103,20 @@ def _bearer(headers: Mapping[bytes, bytes] | None) -> str | None:
     return token.strip()
 
 
-def _zone_verify(zone_url: str, resource: str) -> VerifyToken:
+def _zone_verify(
+    zone_url: str, resource: str, allowed_algorithms: list[str] | None
+) -> VerifyToken:
     """Verify against the zone's JWKS, audienced at this agent's resource."""
     from keycardai.oauth.server.verifier import TokenVerifier
     from keycardai.oauth.utils.jwt import get_claims
 
-    verifier = TokenVerifier(issuer=zone_url, audience=resource)
+    verifier = (
+        TokenVerifier(issuer=zone_url, audience=resource)
+        if allowed_algorithms is None
+        else TokenVerifier(
+            issuer=zone_url, audience=resource, allowed_algorithms=allowed_algorithms
+        )
+    )
 
     async def verify(token: str) -> VerifiedCaller:
         access = await verifier.verify_token(token)
@@ -126,6 +136,7 @@ def zone_authenticator(
     zone_url: str,
     resource: str,
     verify: VerifyToken | None = None,
+    allowed_algorithms: list[str] | None = None,
 ) -> Callable[..., Awaitable[dict[str, Any]]]:
     """Build the `@auth.authenticate` hook that verifies the caller's bearer.
 
@@ -148,17 +159,22 @@ def zone_authenticator(
         verify: Injectable verification seam. Left unset, tokens are verified
             against the zone's JWKS. Tests pass a stub so the suite needs no
             zone and no network.
+        allowed_algorithms: JWT signature algorithms accepted by the default verifier.
     """
     if not zone_url:
         raise ValueError("zone_authenticator requires a zone_url")
     if not resource:
         raise ValueError("zone_authenticator requires a resource (the token audience)")
+    if verify is not None and allowed_algorithms is not None:
+        raise ConfigError("configure allowed_algorithms on the custom verifier instead")
     # Zone tokens carry no trailing slash in their issuer, and the verifier
     # matches issuers exactly, so a slash on the configured zone_url would
     # reject every token while the challenge names a correct-looking URL.
     zone_url = zone_url.rstrip("/")
     metadata_url = _metadata_url(zone_url)
     verifier: VerifyToken | None = verify
+    if allowed_algorithms is not None:
+        verifier = _zone_verify(zone_url, resource, allowed_algorithms)
 
     async def authenticate(headers: dict[bytes, bytes]) -> dict[str, Any]:
         token = _bearer(headers)
@@ -171,7 +187,7 @@ def zone_authenticator(
             )
         nonlocal verifier
         if verifier is None:
-            verifier = _zone_verify(zone_url, resource)
+            verifier = _zone_verify(zone_url, resource, None)
         try:
             caller = await verifier(token)
         except Exception as exc:
