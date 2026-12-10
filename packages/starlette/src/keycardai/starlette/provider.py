@@ -145,6 +145,7 @@ class AuthProvider:
         allow_any_audience: bool = False,
         introspect: bool = False,
         introspection_timeout: float = 10.0,
+        allowed_algorithms: list[str] | None = None,
     ):
         """Initialize the Keycard auth provider.
 
@@ -178,6 +179,9 @@ class AuthProvider:
             introspect: Check each locally verified token using the application
                 credential that owns the resource.
             introspection_timeout: Bound each status check, including discovery, in seconds.
+            allowed_algorithms: JWT signature algorithms accepted by the verifier.
+                Omit this to keep the verifier default (RS256 only). A supplied
+                list replaces that default; include "RS256" to accept RS256 tokens.
         """
         zone_url = zone_url or os.getenv("KEYCARD_ZONE_URL")
         zone_id = zone_id or _deprecated_zone_env("KEYCARD_ZONE_ID")
@@ -207,6 +211,7 @@ class AuthProvider:
         self.zone_url = zone_url
         self.server_name = server_name
         self.required_scopes = required_scopes
+        self.allowed_algorithms = allowed_algorithms
         self.server_url = server_url
         self.client_name = server_name or "OAuth Server Client"
         self.enable_multi_zone = enable_multi_zone
@@ -385,6 +390,7 @@ class AuthProvider:
                 enable_multi_zone=enable_multi_zone,
                 audience=self.audience if binding.mode == "legacy" else binding.audience,
                 client_factory=self.client_factory,
+                allowed_algorithms=self.allowed_algorithms,
             )
 
     def get_routes(self, app: ASGIApp) -> list[BaseRoute]:

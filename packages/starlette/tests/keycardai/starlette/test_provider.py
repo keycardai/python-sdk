@@ -1,7 +1,10 @@
 """Tests for AuthProvider, KeycardAuthBackend, @requires and @auth.grant."""
 
+import base64
+import json
 import time
 import warnings
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -302,6 +305,49 @@ class TestAuthProviderInstall:
             "/.well-known/oauth-protected-resource/some/zone-scoped/path"
         )
         assert response.status_code == 200
+
+
+@pytest.mark.parametrize("opt_in", [True, False])
+def test_row_6_provider_algorithm_allowlist(monkeypatch, opt_in):
+    vector_path = Path(__file__).parents[4] / (
+        "oauth/tests/keycardai/oauth/server/ml-dsa.json"
+    )
+    vectors = json.loads(vector_path.read_text(encoding="utf-8"))
+    vector = vectors["ML-DSA-65"]
+    header = vector["rfc_jws"].split(".")[0]
+    claims = json.dumps(vectors["claims"], separators=(",", ":")).encode()
+    payload = base64.urlsafe_b64encode(claims).decode().rstrip("=")
+    token = f"{header}.{payload}.{vector['access_token_signature']}"
+    monkeypatch.setattr(
+        "keycardai.oauth.server.verifier.time.time", lambda: vectors["clock"]
+    )
+    monkeypatch.setattr(TokenVerifier, "_discover_jwks_uri", lambda *a, **k: "/jwks")
+    monkeypatch.setattr(
+        "keycardai.oauth.server.verifier.fetch_jwks",
+        AsyncMock(return_value=[vector["jwk"]]),
+    )
+    app = FastAPI()
+    auth = AuthProvider(
+        zone_url=vectors["trusted_issuer"],
+        resource_identifier=vectors["audience"],
+        **({"allowed_algorithms": ["ML-DSA-65"]} if opt_in else {}),
+    )
+    auth.install(app)
+
+    @app.get("/")
+    @requires("authenticated")
+    async def protected(request: Request):
+        return {"protected": True}
+
+    response = TestClient(app, base_url=vectors["audience"]).get(
+        "/", headers={"Authorization": f"Bearer {token}"}
+    )
+    if opt_in:
+        assert response.status_code == 200
+        assert response.json() == {"protected": True}
+    else:
+        assert response.status_code == 401
+        assert 'error="invalid_token"' in response.headers["WWW-Authenticate"]
 
 
 class TestKeycardAuthBackend:
