@@ -13,10 +13,11 @@ from urllib.parse import unquote, urlsplit
 
 from keycardai.oauth.server.verifier import TokenVerifier
 from keycardai.oauth.types import JsonWebKeySet
+from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.routing import BaseRoute, Match, Mount, Route
-from starlette.types import ASGIApp, Scope
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..binding import (
     PROTECTED_RESOURCE_PATH,
@@ -419,6 +420,20 @@ def well_known_jwks_route(jwks: JsonWebKeySet) -> Route:
     )
 
 
+class _ProtectedRouter(list[BaseRoute]):
+    def __init__(self, app: ASGIApp, routes: Sequence[BaseRoute]) -> None:
+        super().__init__(routes)
+        self._app = app
+        self._routing_app = Starlette()
+        self._routing_app.router.routes = self
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":
+            await self._app(scope, receive, send)
+        else:
+            await self._routing_app(scope, receive, send)
+
+
 def protected_router(
     issuer: str,
     app: ASGIApp,
@@ -440,12 +455,16 @@ def protected_router(
     introspect: bool = False,
     credential: object | None = None,
     introspection_timeout: float = 10.0,
-) -> Sequence[BaseRoute]:
+) -> _ProtectedRouter:
     """Create a protected router with OAuth metadata and bearer auth middleware.
 
     Wraps any ASGI application with bearer token authentication and adds
     OAuth discovery endpoints. This is the protocol-agnostic equivalent of
     MCP's ``protected_mcp_router``.
+
+    Use the result as the top-level ASGI app to run the wrapped app's lifespan.
+    An HTTP-only app must handle the ASGI lifespan scope in this form, or use
+    ``Starlette(routes=...)``, which does not run the wrapped app's lifespan.
 
     Args:
         issuer: OAuth issuer URL for metadata endpoints.
@@ -472,11 +491,11 @@ def protected_router(
         introspection_timeout: Bound each status check, including discovery, in seconds.
 
     Returns:
-        Sequence of routes including metadata mount and protected app mount.
+        An ASGI app that also acts as a list of routes, including the
+        metadata mount and protected app mount.
 
     Example::
 
-        from starlette.applications import Starlette
         from keycardai.starlette import protected_router
         from keycardai.oauth.server import TokenVerifier
 
@@ -484,12 +503,12 @@ def protected_router(
             issuer="https://zone.keycard.cloud",
             audience="https://api.example.com",
         )
-        app = Starlette(routes=protected_router(
+        app = protected_router(
             issuer="https://zone.keycard.cloud",
             app=my_asgi_app,
             verifier=verifier,
             resource_identifier="https://api.example.com",
-        ))
+        )
     """
     backend = KeycardAuthBackend(
         verifier,
@@ -549,4 +568,4 @@ def protected_router(
             )
         )
 
-    return routes
+    return _ProtectedRouter(app, routes)

@@ -191,18 +191,21 @@ Mount any ASGI app behind Keycard authentication and the `/.well-known/*`
 metadata routes in one call. Useful when every route under some prefix needs
 the same protection (for example an MCP transport, an internal admin app).
 
+Use the result as the top-level ASGI app to run the wrapped app's lifespan.
+An HTTP-only app must handle the ASGI lifespan scope in this form, or use
+`Starlette(routes=...)`, which does not run the wrapped app's lifespan.
+
 ```python
 from keycardai.starlette import protected_router
-from starlette.applications import Starlette
 
-inner = build_my_api()  # any ASGI app
+inner = build_my_api()  # ASGI app that handles lifespan
 
-app = Starlette(routes=protected_router(
+app = protected_router(
     issuer=auth.issuer,
     app=inner,
     verifier=auth.get_token_verifier(),
     resource_binding=auth.resource_binding,
-))
+)
 ```
 
 #### Opaque sub-apps: `require_authentication=True`
@@ -215,13 +218,13 @@ backend itself the gate: requests without an `Authorization` header get an
 RFC 6750 401 challenge instead of reaching the sub-app anonymously.
 
 ```python
-app = Starlette(routes=protected_router(
+app = protected_router(
     issuer=auth.issuer,
     app=inner,
     verifier=auth.get_token_verifier(),
     resource_binding=auth.resource_binding,
     require_authentication=True,  # every request to `inner` needs a token
-))
+)
 ```
 
 The same flag exists on `KeycardAuthBackend(verifier, require_authentication=True)`
