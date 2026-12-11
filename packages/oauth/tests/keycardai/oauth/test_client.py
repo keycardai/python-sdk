@@ -20,7 +20,7 @@ from keycardai.oauth import (
     ClientConfig,
     LegacyGrantCredentialWarning,
 )
-from keycardai.oauth.exceptions import ConfigError, NetworkError
+from keycardai.oauth.exceptions import ConfigError, NetworkError, OAuthProtocolError
 from keycardai.oauth.http._wire import HttpResponse
 from keycardai.oauth.http.auth import BasicAuth, MultiZoneBasicAuth, NoneAuth
 from keycardai.oauth.server.credentials import (
@@ -683,6 +683,34 @@ def token_exchange_client(token_exchange_client_factory):
         return client.exchange_token(token_request)
 
     return exchange, send
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "retryable"), [(400, False), (429, True), (503, True)]
+)
+async def test_base_row_7_invalid_grant_classification(
+    token_exchange_client, status, retryable
+):
+    exchange, send = token_exchange_client
+    respond = send.side_effect
+
+    def reject(http_request, **kwargs):
+        if http_request.method == "POST":
+            return HttpResponse(
+                status=status, headers={}, body=b'{"error":"invalid_grant"}'
+            )
+        return respond(http_request, **kwargs)
+
+    send.side_effect = reject
+    with pytest.raises(OAuthProtocolError) as exc:
+        await exchange(
+            TokenExchangeRequest(subject_token="subject"), BasicAuth("id", "secret")
+        )
+
+    assert (exc.value.error, exc.value.status_code) == ("invalid_grant", status)
+    assert exc.value.retryable is retryable
+    assert sum(call.args[0].method == "POST" for call in send.call_args_list) == 1
 
 
 @pytest.mark.asyncio

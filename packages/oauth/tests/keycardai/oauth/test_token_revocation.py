@@ -352,7 +352,7 @@ async def test_row_6_endpoint_override_without_metadata_skips_discovery():
 ERROR_CASES = [
     pytest.param(400, "invalid_request", True, id="invalid_request"),
     pytest.param(401, "invalid_client", False, id="invalid_client"),
-    pytest.param(400, "invalid_grant", True, id="invalid_grant"),
+    pytest.param(400, "invalid_grant", False, id="invalid_grant"),
     pytest.param(400, "unsupported_token_type", True, id="unsupported_token_type"),
     pytest.param(503, "temporarily_unavailable", True, id="temporarily_unavailable"),
     pytest.param(503, "invalid_client", True, id="503-with-permanent-code"),
@@ -474,8 +474,10 @@ async def test_row_11_empty_token_is_config_error_without_request():
     assert transport.requests == []
 
 
-@pytest.mark.parametrize("code", ["invalid_grant", "unsupported_token_type"])
-async def test_row_12_retryability_follows_the_base_table(code):
+@pytest.mark.parametrize(
+    ("code", "retryable"), [("invalid_grant", False), ("unsupported_token_type", True)]
+)
+async def test_row_12_retryability_follows_the_base_table(code, retryable):
     transport = FakeTransport(respond(400, {"error": code}))
 
     with pytest.raises(TokenRevocationError) as exc:
@@ -483,8 +485,8 @@ async def test_row_12_retryability_follows_the_base_table(code):
             "rt", client_id="public-app", metadata=METADATA
         )
 
-    assert code not in PERMANENT_ERROR_CODES
-    assert exc.value.retryable is True
+    assert (code not in PERMANENT_ERROR_CODES) is retryable
+    assert exc.value.retryable is retryable
 
 
 @pytest.mark.parametrize(
