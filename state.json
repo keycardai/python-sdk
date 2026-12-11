@@ -19,7 +19,7 @@
     "version": "2.80.0"
   },
   "temporal:openai-agents": {
-    "run": "https://github.com/keycardai/python-sdk/actions/runs/48491425020",
+    "run": "https://github.com/keycardai/python-sdk/actions/runs/48732142098",
     "version": "0.27.0"
   },
   "temporal:temporalio": {
