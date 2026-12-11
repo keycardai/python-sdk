@@ -69,6 +69,10 @@ Conventional commits, `type(scope): description`. Squash merges, so the PR title
 - Never hand-edit versions (`[tool.commitizen] version`, tags) or `CHANGELOG.md`; the bump job owns them.
 - Note: `docs/project/playbooks/release-process.md` still describes a manual `gh workflow run bump-package.yml` trigger and a shorter scope list. The workflows above are what actually runs.
 
+## Pull requests
+
+- Fill in the Docs impact line from `.github/pull_request_template.md`: `none` only when nothing an SDK user can see changed, otherwise a keycardai/docs PR or a Linear issue for the docs work. PRs opened through the API or `gh pr create --body` don't get the template, so copy the section into the body.
+
 ## Spec first
 
 - Behavior changes start as a PR in keycardai/keycard-sdk-spec (`specs/<area>/<name>.md`, with a Unit Tests table of rows and a Divergences section). Implement against the merged spec's rows.
