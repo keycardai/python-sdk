@@ -1,3 +1,6 @@
+## 0.21.1-keycardai-starlette (2026-12-11)
+- fix(keycardai-starlette): keep the app lifespan under protected_router (SDK-230) (#607)
+
 ## 0.21.0-keycardai-starlette (2026-12-10)
 - feat(keycardai-starlette): configure bearer signature algorithms (#598)
 
