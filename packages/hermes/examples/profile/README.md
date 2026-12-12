@@ -1,18 +1,26 @@
 # Example profile
 
-A Hermes profile wired to one Keycard zone. Copy `config.yaml` into the
-profile's Hermes home (`~/.hermes/profiles/<name>/config.yaml`, or `~/.hermes`
-for the default profile), replace the placeholders, and put the application
-secret in that profile's `.env`:
+A Hermes profile wired to one Keycard zone. Use the
+[install steps](../../README.md#install) tested on Hermes Agent v1.0.2.
+Put the two wrapper files under `~/.hermes/profiles/<name>/plugins/keycardai-hermes/`
+(or `~/.hermes/plugins/keycardai-hermes/` for the default profile). Enable the
+plugin before copying the example config, so Hermes installs the PyPI dependency:
+
+```bash
+hermes -p <name> plugins enable keycardai-hermes
+```
+
+Omit `-p <name>` for the default profile. Copy `config.yaml` into the profile's
+Hermes home, replace the placeholders, and put the application secret in that
+profile's `.env`:
 
 ```
 KEYCARD_CLIENT_SECRET=REPLACE_ME
 ```
 
-Then, with Hermes's virtualenv active:
+Then sign in:
 
 ```bash
-pip install keycardai-hermes
 hermes -p <name> keycard login --actor alice
 hermes -p <name> keycard token https://calendar.example.com
 ```
