@@ -13,15 +13,44 @@ runs, and ships only what works without upstream Hermes changes.
 
 ## Install
 
-Hermes Agent is not on PyPI, so the plugin installs into Hermes's own
-virtualenv, where `hermes_agent.plugins` entry points are discovered:
+Install Hermes Agent with the official installer. These steps were tested on
+Hermes Agent v1.0.2.
 
 ```bash
-# from the Hermes checkout, with its venv active
-pip install keycardai-hermes
+curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
 ```
 
-Requires Python 3.11 (Hermes's floor) and `keycardai-oauth>=0.36.0`.
+Create `plugins/keycardai-hermes/` inside your Hermes profile's home
+(`~/.hermes` for the default profile). Add these two files:
+
+`plugin.yaml`:
+
+```yaml
+name: keycardai-hermes
+description: Keycard credentials for Hermes
+python_dependencies:
+  - keycardai-hermes
+```
+
+`__init__.py`:
+
+```python
+from keycardai.hermes.plugin import register
+```
+
+If `keycardai-hermes` is already in `plugins.enabled`, remove that list entry
+before running:
+
+```bash
+hermes plugins enable keycardai-hermes
+```
+
+For a named profile, use `hermes -p <name> plugins enable keycardai-hermes`.
+Hermes installs the PyPI package into its managed Python environment and loads
+it through the local wrapper, not the entry point. Do not use `pip install` in
+that environment. A rebuild can discard packages installed that way.
+
+Requires Python 3.11 or later and `keycardai-oauth>=0.45.0`.
 
 The plugin registers a `tool_execution` middleware, a secret source and the
 `hermes keycard` command group. None of them needs a declared Hermes
@@ -125,16 +154,18 @@ with grant(tool_name="calendar_search") as access:
 
 ```bash
 hermes keycard token https://calendar.example.com            # as owner_actor
+hermes keycard token https://calendar.example.com --actor alice
 hermes keycard token https://model.example.com --as-self     # as the application
 ```
 
 Writes only the token to standard output and exits non-zero with the error on
 standard error. It is the route for scripts and CLIs the terminal tool runs,
 and the `key_cmd` of a model provider registered through
-`providers.register_provider` (off unless configured). Note that the command
-acts as `owner_actor` (or as the application) whichever sender's turn runs it,
-and a token printed by the terminal tool lands in the session transcript; a
-wrapper that writes it where the next command reads it keeps it out.
+`providers.register_provider` (off unless configured). Use `--actor` to pick
+an actor instead of `owner_actor`, or `--as-self` to act as the application.
+The flags cannot be combined. The command does not infer the actor from the
+sender, and a token printed by the terminal tool lands in the session
+transcript; a wrapper that writes it where the next command reads it keeps it out.
 
 ## MCP servers behind a gateway: the relay
 
