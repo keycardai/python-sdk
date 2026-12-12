@@ -15,8 +15,8 @@
     "version": "2.3.0"
   },
   "pydantic-ai:pydantic-ai-slim": {
-    "run": "https://github.com/keycardai/python-sdk/actions/runs/48732142098",
-    "version": "2.80.0"
+    "run": "https://github.com/keycardai/python-sdk/actions/runs/48943876747",
+    "version": "2.81.0"
   },
   "temporal:openai-agents": {
     "run": "https://github.com/keycardai/python-sdk/actions/runs/48732142098",
