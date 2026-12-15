@@ -1,3 +1,5 @@
+## 0.9.1-keycardai-fastmcp (2026-12-15)
+
 ## 0.9.0-keycardai-fastmcp (2026-12-03)
 - feat(keycardai-fastmcp): require Python 3.11 or later, dropping 3.10 (#560)
 
