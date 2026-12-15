@@ -25,7 +25,6 @@ from keycardai.oauth import (
     OAuthHttpError,
     TokenRevocationError,
 )
-from keycardai.oauth.client import resolve_endpoints
 from keycardai.oauth.exceptions import PERMANENT_ERROR_CODES
 from keycardai.oauth.http._wire import HttpRequest, HttpResponse
 from keycardai.oauth.server.credentials import (
@@ -340,47 +339,9 @@ async def test_row_6_missing_endpoint_in_discovery_is_config_error_without_fallb
     assert [r.url for r in transport.requests] == [DISCOVERY_URL]
 
 
-async def test_row_6_resolver_has_no_conventional_revocation_path():
-    assert resolve_endpoints(ISSUER).revoke is None
-    no_revocation = resolve_endpoints(
-        ISSUER, discovered_metadata=NO_REVOCATION_METADATA
-    )
-    assert no_revocation.revoke is None
-    assert (
-        resolve_endpoints(ISSUER, discovered_metadata=METADATA).revoke
-        == REVOCATION_ENDPOINT
-    )
-
-
-async def test_row_6_endpoint_override_cannot_replace_missing_metadata_endpoint():
-    override = "https://zone.example.com/custom/revoke"
-    transport = FakeTransport(respond(200))
-    client = make_client(transport, endpoints=Endpoints(revoke=override))
-
-    with pytest.raises(ConfigError, match="revocation_endpoint"):
-        await client.revoke_token(
-            "rt", client_id="public-app", metadata=NO_REVOCATION_METADATA
-        )
-
-    assert transport.requests == []
-
-
-async def test_row_6_endpoint_override_does_not_replace_discovery():
-    override = "https://zone.example.com/custom/revoke"
-    transport = FakeTransport(
-        respond(200, {"issuer": ISSUER, "revocation_endpoint": REVOCATION_ENDPOINT}),
-        respond(200),
-    )
-    client = AsyncClient(
-        ISSUER,
-        transport=transport,
-        endpoints=Endpoints(revoke=override),
-        config=ClientConfig(auto_register_client=False, timeout=7.0),
-    )
-
-    await client.revoke_token("rt", client_id="public-app")
-
-    assert [r.url for r in transport.requests] == [DISCOVERY_URL, REVOCATION_ENDPOINT]
+def test_row_6_revocation_endpoint_override_is_not_supported():
+    with pytest.raises(TypeError, match="revoke"):
+        Endpoints(revoke=REVOCATION_ENDPOINT)
 
 
 ERROR_CASES = [

@@ -488,10 +488,12 @@ Override discovered or default endpoints with `Endpoints`:
 |----------|-----|-------------|
 | `token` | RFC 6749 | Token endpoint for exchanges and grants |
 | `introspect` | RFC 7662 | Endpoint summary override; `introspect_token` uses metadata only |
-| `revoke` | RFC 7009 | Token revocation endpoint |
 | `register` | RFC 7591 | Dynamic client registration endpoint |
 | `par` | RFC 9126 | Pushed authorization request endpoint |
 | `authorize` | RFC 6749 | Authorization endpoint |
+
+For token revocation, set `revocation_endpoint` in the authorization server
+metadata and use discovery or pass that metadata to `revoke_token`.
 
 ```python
 from keycardai.oauth import Client, Endpoints

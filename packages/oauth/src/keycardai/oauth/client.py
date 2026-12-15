@@ -611,7 +611,6 @@ def resolve_endpoints(
     if endpoint_overrides:
         endpoints.token = endpoint_overrides.token
         endpoints.introspect = endpoint_overrides.introspect
-        endpoints.revoke = endpoint_overrides.revoke
         endpoints.register = endpoint_overrides.register
         endpoints.par = endpoint_overrides.par
         endpoints.authorize = endpoint_overrides.authorize
@@ -621,8 +620,6 @@ def resolve_endpoints(
             endpoints.token = discovered_metadata.token_endpoint
         if not endpoints.introspect:
             endpoints.introspect = discovered_metadata.introspection_endpoint
-        if not endpoints.revoke:
-            endpoints.revoke = discovered_metadata.revocation_endpoint
         if not endpoints.register:
             endpoints.register = discovered_metadata.registration_endpoint
         if not endpoints.par:
@@ -642,7 +639,6 @@ def resolve_endpoints(
     return ResolvedEndpoints(
         token=endpoints.token,
         introspect=endpoints.introspect,
-        revoke=endpoints.revoke,
         register=endpoints.register,
         par=endpoints.par,
         authorize=endpoints.authorize,
@@ -677,7 +673,6 @@ def create_endpoints_summary(
             metadata_field_map = {
                 "token": "token_endpoint",
                 "introspect": "introspection_endpoint",
-                "revoke": "revocation_endpoint",
                 "register": "registration_endpoint",
                 "par": "pushed_authorization_request_endpoint",
                 "authorize": "authorization_endpoint",
@@ -697,10 +692,6 @@ def create_endpoints_summary(
         "token": {
             "url": endpoints.token or "",
             "source": determine_source("token", endpoints.token),
-        },
-        "revoke": {
-            "url": endpoints.revoke or "",
-            "source": determine_source("revoke", endpoints.revoke),
         },
         "register": {
             "url": endpoints.register or "",
