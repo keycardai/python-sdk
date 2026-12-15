@@ -1,3 +1,5 @@
+## 0.21.2-keycardai-starlette (2026-12-15)
+
 ## 0.21.1-keycardai-starlette (2026-12-11)
 - fix(keycardai-starlette): keep the app lifespan under protected_router (SDK-230) (#607)
 
