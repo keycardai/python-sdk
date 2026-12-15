@@ -1,3 +1,5 @@
+## 2.6.1-keycardai-mcp (2026-12-15)
+
 ## 2.6.0-keycardai-mcp (2026-12-10)
 - feat(keycardai-mcp): configure bearer signature algorithms (#599)
 
