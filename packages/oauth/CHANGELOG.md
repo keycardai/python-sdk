@@ -1,3 +1,13 @@
+## 0.52.0-keycardai-oauth (2026-12-15)
+
+### BREAKING CHANGE
+
+- feat(keycardai-oauth)!: enforce revocation contract and allow deferred scope checks (#611)
+
+  Revocation requires HTTPS and reads its endpoint only from server metadata.
+
+  Revocation uses the authorization server metadata endpoint instead of an Endpoints setting.
+
 ## 0.51.0-keycardai-oauth (2026-12-09)
 
 ### BREAKING CHANGE
