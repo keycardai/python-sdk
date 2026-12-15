@@ -123,13 +123,12 @@ server's Resource. Multi-zone servers need credentials keyed by issuer.
 Missing credentials, credentials without client authentication, and non-zone-keyed
 credentials in multi-zone mode fail at construction.
 
-When introspection is enabled, a locally verified token missing a required scope
-receives HTTP 403 without an introspection request. The server otherwise checks
-token status on every request that passes local verification and does not cache
-the result. Active tokens reach the handler; inactive tokens receive HTTP 401
-with an `invalid_token` challenge. If the status check fails, the server returns
-HTTP 503 with `{"error":"temporarily_unavailable"}` and no `WWW-Authenticate`
-header.
+When introspection is enabled, the server checks token status after local
+verification and before enforcing required scopes. It does not cache the
+result. Active tokens missing a required scope receive HTTP 403. Inactive
+tokens receive HTTP 401 with an `invalid_token` challenge. If the status check
+fails, the server returns HTTP 503 with `{"error":"temporarily_unavailable"}`
+and no `WWW-Authenticate` header.
 
 ## Features
 

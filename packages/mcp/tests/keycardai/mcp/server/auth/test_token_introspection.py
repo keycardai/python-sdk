@@ -395,10 +395,18 @@ def test_row_24_no_introspection_request_for_zone_without_credential(
     assert handled == []
 
 
-def test_row_25_insufficient_scope_is_checked_before_introspection(
-    protected_client, bearer
+@pytest.mark.parametrize(
+    ("introspection", "status"),
+    [
+        pytest.param(reply({"active": True}), 403, id="row-25-active"),
+        pytest.param(reply({"active": False}), 401, id="row-25a-inactive"),
+        pytest.param(reply({}, 500), 503, id="row-25b-unavailable"),
+    ],
+)
+def test_rows_25_and_25a_and_25b_scope_check_follows_introspection(
+    protected_client, bearer, introspection, status
 ):
-    wire = Wire()
+    wire = Wire(introspection)
     client, handled = protected_client(
         provider(
             wire,
@@ -408,7 +416,12 @@ def test_row_25_insufficient_scope_is_checked_before_introspection(
         )
     )
     response = client.get("/mcp", headers=bearer(scope="read"))
-    assert response.status_code == 403
-    assert 'error="insufficient_scope"' in response.headers["WWW-Authenticate"]
-    assert wire.requests == []
+    assert response.status_code == status
+    if status == 403:
+        assert 'error="insufficient_scope"' in response.headers["WWW-Authenticate"]
+    elif status == 401:
+        assert_inactive(response)
+    else:
+        assert_unavailable(response)
+    assert [request.method for request, _ in wire.requests] == ["GET", "POST"]
     assert handled == []

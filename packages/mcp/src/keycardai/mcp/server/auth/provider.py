@@ -152,7 +152,7 @@ class AuthProvider:
                                 for Keycard-issued credentials, WebIdentity for private key JWT,
                                 or None for basic token exchange without client authentication.
                                 Also used for introspection when enabled.
-            introspect: Check the status of each locally verified token after scope validation.
+            introspect: Check token status after local verification and before scopes.
             introspection_timeout: Bound each status check, including discovery, in seconds.
             allowed_algorithms: JWT signature algorithms accepted by the verifier.
                 Omit this to keep the verifier default (RS256 only). A supplied
