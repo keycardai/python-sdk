@@ -483,7 +483,7 @@ class TokenVerifier:
         if expired:
             raise InvalidTokenError("Token expired")
 
-    async def verify_token(self, token: str) -> AccessToken:
+    async def verify_token(self, token: str, *, check_scopes: bool = True) -> AccessToken:
         """Verify a JWT token and return its ``AccessToken``.
 
         Cheap policy checks (trusted issuer, expiration, algorithm, ``kid``)
@@ -491,6 +491,10 @@ class TokenVerifier:
         rejected without triggering key resolution. The verification key is
         then resolved for the validated issuer, the signature checked, and the
         verified claims (issuer, expiration, audience, scopes) confirmed.
+
+        Args:
+            token: JWT to verify.
+            check_scopes: Enforce the verifier's required scopes.
 
         Raises:
             InvalidTokenError: If the token fails any verification step.
@@ -500,12 +504,19 @@ class TokenVerifier:
         self._check_not_expired(claims.get("exp"))
 
         key = await self._get_verification_key(token, issuer=issuer)
-        return self._verify_token(token, key, expected_issuer=issuer)
+        return self._verify_token(
+            token, key, expected_issuer=issuer, check_scopes=check_scopes
+        )
 
     async def verify_token_for_zone(
-        self, token: str, zone_id: str | None
+        self, token: str, zone_id: str | None, *, check_scopes: bool = True
     ) -> AccessToken:
         """Verify a JWT token for a zone, or the default issuer if no zone is provided.
+
+        Args:
+            token: JWT to verify.
+            zone_id: Zone to verify the token for.
+            check_scopes: Enforce the verifier's required scopes.
 
         Raises:
             InvalidTokenError: If the token fails any verification step.
@@ -524,7 +535,11 @@ class TokenVerifier:
             token, issuer=expected_issuer, zone_id=zone_id
         )
         return self._verify_token(
-            token, key, expected_issuer=expected_issuer, zone_id=zone_id
+            token,
+            key,
+            expected_issuer=expected_issuer,
+            zone_id=zone_id,
+            check_scopes=check_scopes,
         )
 
     def _verify_token(
@@ -533,6 +548,8 @@ class TokenVerifier:
         key: JWKSKey,
         expected_issuer: str,
         zone_id: str | None = None,
+        *,
+        check_scopes: bool = True,
     ) -> AccessToken:
         try:
             jwt_access_token = parse_jwt_access_token(token, key.key, key.algorithm)
@@ -548,7 +565,7 @@ class TokenVerifier:
         if not jwt_access_token.validate_audience(self.audience, zone_id):
             raise InvalidTokenError("Invalid audience")
 
-        if not jwt_access_token.validate_scopes(self.required_scopes):
+        if check_scopes and not jwt_access_token.validate_scopes(self.required_scopes):
             raise InvalidTokenError("Insufficient scope")
 
         return AccessToken(

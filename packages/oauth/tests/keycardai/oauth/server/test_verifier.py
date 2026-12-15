@@ -410,6 +410,9 @@ class TestTokenVerifierVerifyToken:
             with pytest.raises(InvalidTokenError):
                 await verifier.verify_token("test.jwt.token")
 
+            verified = await verifier.verify_token("test.jwt.token", check_scopes=False)
+            assert verified.scopes == ["read", "write"]
+
     @pytest.mark.asyncio
     async def test_verify_token_sufficient_scopes(self):
         """Test that tokens with sufficient scopes are accepted."""

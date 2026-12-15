@@ -488,7 +488,6 @@ class Endpoints:
 
     token: str | None = None
     introspect: str | None = None
-    revoke: str | None = None
     register: str | None = None
     par: str | None = None
     authorize: str | None = None
@@ -498,13 +497,12 @@ class Endpoints:
 class ResolvedEndpoints(Endpoints):
     """Endpoints after overrides, discovery, and defaults have been applied.
 
-    ``introspect`` and ``revoke`` have no conventional default. They are None
-    unless an override or server metadata provides a URL.
+    ``introspect`` has no conventional default. It is None unless an
+    override or server metadata provides a URL.
     """
 
     token: str
     introspect: str | None
-    revoke: str | None
     register: str
     par: str
     authorize: str

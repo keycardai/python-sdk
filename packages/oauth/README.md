@@ -268,9 +268,9 @@ async with AsyncClient("https://zone.keycard.cloud") as client:
     await client.revoke_token(refresh_token, client_id="public-app")
 ```
 
-The endpoint is `revocation_endpoint` from discovery or `metadata=`, or an
-`Endpoints(revoke=...)` override. When none sets it, `revoke_token` raises
-`ConfigError` before any request; there is no conventional path.
+The endpoint is `revocation_endpoint` from discovery or `metadata=`. The issuer
+and endpoint must be absolute HTTPS URLs. Missing or invalid URLs raise
+`ConfigError` before the revocation request. Only HTTP 200 is success.
 
 Authenticate the client with `client_id=` alone (public client), `client_id=`
 and `client_secret=` (HTTP Basic), or `credential=` (`ClientSecret`,
@@ -488,10 +488,12 @@ Override discovered or default endpoints with `Endpoints`:
 |----------|-----|-------------|
 | `token` | RFC 6749 | Token endpoint for exchanges and grants |
 | `introspect` | RFC 7662 | Endpoint summary override; `introspect_token` uses metadata only |
-| `revoke` | RFC 7009 | Token revocation endpoint |
 | `register` | RFC 7591 | Dynamic client registration endpoint |
 | `par` | RFC 9126 | Pushed authorization request endpoint |
 | `authorize` | RFC 6749 | Authorization endpoint |
+
+For token revocation, set `revocation_endpoint` in the authorization server
+metadata and use discovery or pass that metadata to `revoke_token`.
 
 ```python
 from keycardai.oauth import Client, Endpoints

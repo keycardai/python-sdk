@@ -87,7 +87,8 @@ route its own binding.
 ### Check token status with introspection
 
 Set `introspect=True` on `AuthProvider`, `protected_router`, or
-`KeycardAuthBackend` to check whether each locally verified token is active.
+`KeycardAuthBackend` to check whether each locally verified token is active
+before enforcing required scopes.
 Supply the credential of the application that owns the protected resource
 (`application_credential` on `AuthProvider`, `credential` on the
 router and backend). A multi-zone verifier needs credentials keyed by

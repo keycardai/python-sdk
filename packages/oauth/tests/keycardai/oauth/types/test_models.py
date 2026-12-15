@@ -7,7 +7,6 @@ def _resolved(**overrides: str) -> ResolvedEndpoints:
     urls = {
         "token": "https://z.keycard.cloud/oauth/2/token",
         "introspect": "https://z.keycard.cloud/oauth/2/introspect",
-        "revoke": "https://z.keycard.cloud/oauth/2/revoke",
         "register": "https://z.keycard.cloud/oauth/2/registration",
         "par": "https://z.keycard.cloud/oauth/2/par",
         "authorize": "https://z.keycard.cloud/oauth/2/authorize",
@@ -21,7 +20,6 @@ def test_resolved_endpoints_equal_plain_endpoints_with_same_urls():
     plain = Endpoints(
         token=resolved.token,
         introspect=resolved.introspect,
-        revoke=resolved.revoke,
         register=resolved.register,
         par=resolved.par,
         authorize=resolved.authorize,
