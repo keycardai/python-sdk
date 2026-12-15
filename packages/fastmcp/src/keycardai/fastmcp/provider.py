@@ -113,10 +113,10 @@ class _IntrospectingJWTVerifier(_KeycardJWTVerifier):
             access_token = await super().load_access_token(token)
         if access_token is None:
             return None
-        if not set(self.required_scopes).issubset(access_token.scopes):
-            raise InsufficientScope
         if not await self._introspector.is_active(token):
             return None
+        if not set(self.required_scopes).issubset(access_token.scopes):
+            raise InsufficientScope
         return access_token
 
     def get_middleware(self) -> list:

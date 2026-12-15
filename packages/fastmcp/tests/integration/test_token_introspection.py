@@ -186,11 +186,7 @@ def test_auth_failure_does_not_block_public_routes(
     health = request("/health", "GET")
     assert health.status_code == 200
     assert health.text == "ok"
-    if required_scopes:
-        assert request().status_code == 403
-        mock_async_client.introspect_token.assert_not_called()
-    else:
-        assert_unavailable(request())
+    assert_unavailable(request())
     assert handled == []
 
 
@@ -213,15 +209,7 @@ def test_component_manager_preserves_introspection_errors(
         configure_server=manager.set_up_component_manager,
     )
     response = request("/tools/example/disable")
-    if required_scopes:
-        assert response.status_code == 403
-        assert response.headers["WWW-Authenticate"] == (
-            'Bearer error="insufficient_scope", error_description="Insufficient scope", '
-            'resource_metadata="https://api.example.com/.well-known/oauth-protected-resource/mcp"'
-        )
-        mock_async_client.introspect_token.assert_not_called()
-    else:
-        assert_unavailable(response)
+    assert_unavailable(response)
     assert handled == []
 
 
@@ -253,12 +241,7 @@ def test_custom_route_middleware_preserves_introspection_errors(
         introspect=True, required_scopes=required_scopes, configure_server=configure_server
     )
     response = request("/custom")
-    if required_scopes:
-        assert response.status_code == 403
-        assert 'error="insufficient_scope"' in response.headers["WWW-Authenticate"]
-        mock_async_client.introspect_token.assert_not_called()
-    else:
-        assert_unavailable(response)
+    assert_unavailable(response)
 
 
 def test_introspection_never_discovers_metadata_over_plaintext(mock_client_factory):
@@ -318,8 +301,9 @@ def test_same_token_is_introspected_on_every_request(http_request, mock_async_cl
     ]
 
 
-def test_insufficient_scope_is_rejected_before_introspection(http_request, mock_async_client):
-    request, _, handled = http_request(introspect=True, required_scopes=["write"])
+def test_row_25_active_token_still_requires_scope(http_request, mock_async_client):
+    mock_async_client.introspect_token.return_value = TokenIntrospection(active=True)
+    request, token, handled = http_request(introspect=True, required_scopes=["write"])
     response = request()
     assert response.status_code == 403
     challenge = response.headers["WWW-Authenticate"]
@@ -330,4 +314,22 @@ def test_insufficient_scope_is_rejected_before_introspection(http_request, mock_
     )
     assert response.json()["error"] == "insufficient_scope"
     assert handled == []
-    mock_async_client.introspect_token.assert_not_called()
+    mock_async_client.introspect_token.assert_awaited_once_with(
+        token, credential=CREDENTIAL, timeout=10.0
+    )
+
+
+def test_row_25a_inactive_token_takes_precedence(http_request, mock_async_client):
+    mock_async_client.introspect_token.return_value = TokenIntrospection(active=False)
+    request, _, handled = http_request(introspect=True, required_scopes=["write"])
+    assert_inactive(request())
+    assert handled == []
+    mock_async_client.introspect_token.assert_awaited_once()
+
+
+def test_row_25b_introspection_failure_takes_precedence(http_request, mock_async_client):
+    mock_async_client.introspect_token.side_effect = TimeoutError()
+    request, _, handled = http_request(introspect=True, required_scopes=["write"])
+    assert_unavailable(request())
+    assert handled == []
+    mock_async_client.introspect_token.assert_awaited_once()
