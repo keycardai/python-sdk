@@ -51,7 +51,7 @@ def check_endpoint(
         parts = urlsplit(url)
     except ValueError as e:
         raise invalid_url from e
-    if parts.scheme not in allowed_schemes or not parts.netloc:
+    if parts.scheme not in allowed_schemes or not parts.hostname:
         raise invalid_url
     return url
 

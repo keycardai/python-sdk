@@ -288,6 +288,36 @@ async def test_row_5_http_200_succeeds_without_parsing_the_body(response):
     assert len(transport.requests) == 1
 
 
+async def test_row_5a_http_204_is_an_http_error():
+    transport = FakeTransport(respond(204))
+    with pytest.raises(OAuthHttpError) as exc:
+        await make_client(transport).revoke_token(
+            "rt", client_id="public-app", metadata=METADATA
+        )
+    assert exc.value.status_code == 204
+    assert len(transport.requests) == 1
+
+
+async def test_row_6a_http_issuer_is_rejected_before_discovery():
+    transport = FakeTransport()
+    client = AsyncClient("http://zone.example.com", transport=transport)
+    with pytest.raises(ConfigError, match="issuer.*HTTPS"):
+        await client.revoke_token("rt", client_id="public-app")
+    assert transport.requests == []
+
+
+@pytest.mark.parametrize("supplied", [True, False])
+async def test_row_6b_http_endpoint_is_rejected_before_post(supplied):
+    doc = {"issuer": ISSUER, "revocation_endpoint": "http://zone.example.com/revoke"}
+    transport = FakeTransport(respond(200, doc))
+    metadata = AuthorizationServerMetadata(**doc) if supplied else None
+    with pytest.raises(ConfigError, match="revocation_endpoint.*HTTPS"):
+        await discovering_client(transport).revoke_token(
+            "rt", client_id="public-app", metadata=metadata
+        )
+    assert [r.url for r in transport.requests] == ([] if supplied else [DISCOVERY_URL])
+
+
 async def test_row_6_missing_endpoint_in_metadata_is_config_error_without_request():
     transport = FakeTransport()
 
@@ -322,21 +352,25 @@ async def test_row_6_resolver_has_no_conventional_revocation_path():
     )
 
 
-async def test_row_6_endpoint_override_wins_over_metadata():
+async def test_row_6_endpoint_override_cannot_replace_missing_metadata_endpoint():
     override = "https://zone.example.com/custom/revoke"
     transport = FakeTransport(respond(200))
     client = make_client(transport, endpoints=Endpoints(revoke=override))
 
-    await client.revoke_token(
-        "rt", client_id="public-app", metadata=NO_REVOCATION_METADATA
-    )
+    with pytest.raises(ConfigError, match="revocation_endpoint"):
+        await client.revoke_token(
+            "rt", client_id="public-app", metadata=NO_REVOCATION_METADATA
+        )
 
-    assert transport.requests[0].url == override
+    assert transport.requests == []
 
 
-async def test_row_6_endpoint_override_without_metadata_skips_discovery():
+async def test_row_6_endpoint_override_does_not_replace_discovery():
     override = "https://zone.example.com/custom/revoke"
-    transport = FakeTransport(respond(200))
+    transport = FakeTransport(
+        respond(200, {"issuer": ISSUER, "revocation_endpoint": REVOCATION_ENDPOINT}),
+        respond(200),
+    )
     client = AsyncClient(
         ISSUER,
         transport=transport,
@@ -346,7 +380,7 @@ async def test_row_6_endpoint_override_without_metadata_skips_discovery():
 
     await client.revoke_token("rt", client_id="public-app")
 
-    assert [r.url for r in transport.requests] == [override]
+    assert [r.url for r in transport.requests] == [DISCOVERY_URL, REVOCATION_ENDPOINT]
 
 
 ERROR_CASES = [

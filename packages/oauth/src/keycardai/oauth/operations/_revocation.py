@@ -47,15 +47,15 @@ def build_revocation_http_request(
 def parse_revocation_http_response(res: HttpResponse) -> None:
     """Check the revocation endpoint's answer (RFC 7009 Section 2.2).
 
-    A 2xx is success whatever its body; the body is not parsed. The zone
+    HTTP 200 is success whatever its body; the body is not parsed. The zone
     also answers 200 for an unknown, expired, or already revoked token.
 
     Raises:
         TokenRevocationError: An OAuth error body on a status other than
-            2xx. It keeps the response's ``status_code``.
-        OAuthHttpError: A status other than 2xx without an OAuth error body.
+            HTTP 200. It keeps the response's ``status_code``.
+        OAuthHttpError: A status other than HTTP 200 without an OAuth error body.
     """
-    if 200 <= res.status < 300:
+    if res.status == 200:
         return
     try:
         data = json.loads(res.body)

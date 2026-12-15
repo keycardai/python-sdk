@@ -1689,8 +1689,8 @@ class AsyncClient:
         """Return ``device_authorization_endpoint``, ``token_endpoint``, or
         ``revocation_endpoint``.
 
-        The token and revocation endpoints come from the client's endpoint
-        overrides first. None of them comes from a conventional path.
+        The token endpoint comes from the client's override first.
+        None of them comes from a conventional path.
         """
         overrides = self._endpoint_overrides
         if name == "token_endpoint":
@@ -1698,8 +1698,6 @@ class AsyncClient:
                 return overrides.token
             return metadata.token_endpoint if metadata else None
         if name == "revocation_endpoint":
-            if overrides and overrides.revoke:
-                return overrides.revoke
             return metadata.revocation_endpoint if metadata else None
         return metadata.device_authorization_endpoint if metadata else None
 
@@ -1710,8 +1708,8 @@ class AsyncClient:
 
         Pre-discovered ``metadata`` is used as is, with no discovery request.
         Its issuer must match the client's issuer, ignoring a trailing slash;
-        the client's issuer is the one returned. A token or revocation
-        endpoint override wins over ``metadata`` and discovery alike.
+        the client's issuer is the one returned. A token endpoint override
+        wins over ``metadata`` and discovery alike. Revocation requires HTTPS.
         Otherwise the endpoint comes from discovered metadata. When that
         metadata fails the endpoint check, the client discovers again once
         the metadata is older than ``negative_ttl``, so a failed check is
@@ -1721,29 +1719,37 @@ class AsyncClient:
 
         Raises:
             ConfigError: ``metadata`` names a different issuer, or the
-                endpoint is missing or is not an http or https URL.
+                endpoint is missing or has an invalid URL.
             AuthorizationServerDiscoveryError: Discovery failed.
         """
+        def endpoint(metadata: AuthorizationServerMetadata | None) -> str:
+            return check_endpoint(
+                self.issuer,
+                name,
+                self._advertised_endpoint(metadata, name),
+                require_https=name == "revocation_endpoint",
+            )
+
         if metadata is not None:
             if metadata.issuer.rstrip("/") != self.issuer.rstrip("/"):
                 raise ConfigError(
                     f"issuer {self.issuer} does not match the metadata issuer "
                     f"{metadata.issuer}"
                 )
-            url = self._advertised_endpoint(metadata, name)
-            return self.issuer, check_endpoint(self.issuer, name, url)
+            return self.issuer, endpoint(metadata)
 
-        discovered = await self._resolve_metadata()
+        endpoint_name = None if name == "revocation_endpoint" else "token_endpoint"
+        discovered = await self._resolve_metadata(endpoint_name=endpoint_name)
         try:
-            url = self._advertised_endpoint(discovered, name)
-            return self.issuer, check_endpoint(self.issuer, name, url)
+            return self.issuer, endpoint(discovered)
         except ConfigError:
             age = self._metadata_cache.success_age()
             if age is None or age < self.config.negative_ttl:
                 raise
-        discovered = await self._resolve_metadata(refresh=True)
-        url = self._advertised_endpoint(discovered, name)
-        return self.issuer, check_endpoint(self.issuer, name, url)
+        discovered = await self._resolve_metadata(
+            refresh=True, endpoint_name=endpoint_name
+        )
+        return self.issuer, endpoint(discovered)
 
     async def _send_device_request(
         self, request: HttpRequest, timeout: float | None, operation: str
@@ -2238,10 +2244,9 @@ class AsyncClient:
         for an unknown, expired, already revoked, or unparseable token, so
         success does not mean a session was revoked.
 
-        The endpoint is an ``Endpoints.revoke`` override, or else
-        ``revocation_endpoint`` from ``metadata`` or discovery. With an
-        override and no ``metadata``, no discovery request is made. There is
-        no conventional path.
+        The endpoint is ``revocation_endpoint`` from ``metadata`` or
+        discovery. The issuer and endpoint must be absolute HTTPS URLs.
+        Only HTTP 200 is success.
 
         Client authentication, in order of precedence:
 
@@ -2271,13 +2276,13 @@ class AsyncClient:
         Raises:
             ConfigError: ``token`` is empty, the client authentication inputs
                 are invalid, ``metadata`` names a different issuer, or
-                ``revocation_endpoint`` is missing or is not an http or
-                https URL. No revocation request is sent.
+                the issuer or ``revocation_endpoint`` is missing or invalid.
+                No revocation request is sent.
             AuthorizationServerDiscoveryError: Discovery failed.
             TokenRevocationError: An OAuth error response, such as
                 ``invalid_client``, ``invalid_grant``, or
                 ``unsupported_token_type``. A 429 or 5xx is retryable.
-            OAuthHttpError: A response other than 2xx without an OAuth error
+            OAuthHttpError: A response other than HTTP 200 without an OAuth error
                 body.
             NetworkError: The request failed or timed out.
         """
@@ -2286,14 +2291,10 @@ class AsyncClient:
         authenticator = self._revocation_client_authenticator(
             client_id, client_secret, credential
         )
-        override = self._endpoint_overrides.revoke if self._endpoint_overrides else None
-        if metadata is None and override:
-            issuer = self.issuer
-            endpoint = check_endpoint(issuer, "revocation_endpoint", override)
-        else:
-            issuer, endpoint = await self._resolve_advertised_endpoint(
-                metadata, "revocation_endpoint"
-            )
+        check_endpoint(self.issuer, "issuer", self.issuer, require_https=True)
+        issuer, endpoint = await self._resolve_advertised_endpoint(
+            metadata, "revocation_endpoint"
+        )
         client_auth = await authenticator.client_authentication(
             issuer=issuer, endpoint=issuer
         )
@@ -2314,7 +2315,7 @@ class AsyncClient:
                 timeout=timeout or self.config.timeout,
             )
         except ResponseBodyTooLargeError as e:
-            if e.status_code is not None and 200 <= e.status_code < 300:
+            if e.status_code == 200:
                 return
             raise TokenRevocationError(
                 error="invalid_response",
@@ -2323,7 +2324,7 @@ class AsyncClient:
                 status_code=e.status_code,
             ) from e
         except ResponseBodyDecodeError as e:
-            if 200 <= e.status < 300:
+            if e.status == 200:
                 return
             raise OAuthHttpError(
                 status_code=e.status,

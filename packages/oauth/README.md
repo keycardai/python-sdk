@@ -268,9 +268,9 @@ async with AsyncClient("https://zone.keycard.cloud") as client:
     await client.revoke_token(refresh_token, client_id="public-app")
 ```
 
-The endpoint is `revocation_endpoint` from discovery or `metadata=`, or an
-`Endpoints(revoke=...)` override. When none sets it, `revoke_token` raises
-`ConfigError` before any request; there is no conventional path.
+The endpoint is `revocation_endpoint` from discovery or `metadata=`. The issuer
+and endpoint must be absolute HTTPS URLs. Missing or invalid URLs raise
+`ConfigError` before the revocation request. Only HTTP 200 is success.
 
 Authenticate the client with `client_id=` alone (public client), `client_id=`
 and `client_secret=` (HTTP Basic), or `credential=` (`ClientSecret`,
