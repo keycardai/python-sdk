@@ -334,15 +334,30 @@ def test_introspection_deadline_covers_discovery_and_post(app, bearer):
     assert app[1] == []
 
 
-def test_row_25_insufficient_scope_is_checked_before_introspection(app, bearer):
-    wire = Wire()
+@pytest.mark.parametrize(
+    ("introspection", "status"),
+    [
+        pytest.param(reply({"active": True}), 403, id="row-25-active"),
+        pytest.param(reply({"active": False}), 401, id="row-25a-inactive"),
+        pytest.param(reply({}, 500), 503, id="row-25b-unavailable"),
+    ],
+)
+def test_rows_25_and_25a_and_25b_scope_check_follows_introspection(
+    app, bearer, introspection, status
+):
+    wire = Wire(introspection)
     client = backend(
         app, wire, introspect=True, credential=CREDENTIAL, required_scopes=["write"]
     )
     response = client.get("/mcp", headers=bearer(scope="read"))
-    assert response.status_code == 403
-    assert 'error="insufficient_scope"' in response.headers["WWW-Authenticate"]
-    assert wire.requests == []
+    assert response.status_code == status
+    if status == 403:
+        assert 'error="insufficient_scope"' in response.headers["WWW-Authenticate"]
+    elif status == 401:
+        assert_inactive(response)
+    else:
+        assert_unavailable(response)
+    assert [request.method for request, _ in wire.requests] == ["GET", "POST"]
     assert app[1] == []
 
 

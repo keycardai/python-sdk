@@ -315,7 +315,7 @@ class KeycardAuthBackend(AuthenticationBackend):
             registered SDK JWKS endpoint at its well-known path are public.
             Pass a matcher when the backend runs before routing it cannot
             inspect, such as middleware on a bare ``Router``.
-        introspect: Check whether locally verified tokens are still active.
+        introspect: Check token status after local verification and before scope checks.
         credential: Client authenticator for the resource-owning application.
         introspection_timeout: Bound each status check, including discovery, in seconds.
     """
@@ -456,12 +456,17 @@ class KeycardAuthBackend(AuthenticationBackend):
                 raise KeycardAuthError("invalid_token", "Invalid zone ID")
 
         try:
+            verification_options = (
+                {"check_scopes": False} if self._introspector is not None else {}
+            )
             if self.verifier.enable_multi_zone and zone_id:
                 access_token = await self.verifier.verify_token_for_zone(
-                    token, zone_id
+                    token, zone_id, **verification_options
                 )
             else:
-                access_token = await self.verifier.verify_token(token)
+                access_token = await self.verifier.verify_token(
+                    token, **verification_options
+                )
         except InvalidTokenError as e:
             if (
                 binding.mode != "legacy" or self._introspector is not None
@@ -521,6 +526,10 @@ class KeycardAuthBackend(AuthenticationBackend):
                 ) from e
             if not active:
                 raise KeycardAuthError("invalid_token", "Token is inactive")
+            if not set(self.verifier.required_scopes).issubset(access_token.scopes):
+                raise KeycardAuthError(
+                    "insufficient_scope", "Insufficient scope", status_code=403
+                )
 
         resource_server_url = binding.metadata_for(zone_id) or _get_oauth_protected_resource_url(conn)
         user = KeycardUser(
