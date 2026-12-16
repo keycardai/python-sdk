@@ -29,6 +29,7 @@ from keycardai.oauth.exceptions import (
     InvalidTokenError,
     JWKSFetchError,
     JWKSKeyNotFoundError,
+    OAuthHttpError,
 )
 from keycardai.oauth.types.models import ClientConfig
 from keycardai.oauth.utils.jwt import (
@@ -176,7 +177,7 @@ class TokenVerifier:
             str, MetadataRetryDelay[JWKSFetchError]
         ] = OrderedDict()
         self._discovered_jwks_uris: OrderedDict[
-            str, MetadataCache[str, OAuthServerError]
+            str, MetadataCache[str, OAuthServerError | OAuthHttpError]
         ] = OrderedDict()
         self._jwks_generation = 0
         self._discovery_cache_lock = threading.Lock()
@@ -250,6 +251,9 @@ class TokenVerifier:
                 server_metadata = client.discover_server_metadata()
                 discovered_uri = server_metadata.jwks_uri
             except Exception as e:
+                if isinstance(e, OAuthHttpError) and 300 <= e.status_code < 400:
+                    cache.store_failure(e, retryable=False)
+                    raise
                 error = JWKSDiscoveryError(discovery_issuer, zone_id, cause=e)
                 raise cache.store_failure(error, retryable=error.retryable, cause=e) from e
 

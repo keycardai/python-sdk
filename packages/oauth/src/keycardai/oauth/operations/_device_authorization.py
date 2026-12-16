@@ -121,11 +121,12 @@ def _json_object(res: HttpResponse, operation: str) -> dict[str, Any]:
     fields it requires.
 
     Raises:
-        DeviceAuthorizationError: An OAuth error body on a status other than
-            2xx, or a 2xx body that is not a JSON object
-            (``invalid_response``).
-        OAuthHttpError: A status other than 2xx without an OAuth error body.
+        DeviceAuthorizationError: An OAuth error body outside 2xx and 3xx,
+            or a 2xx body that is not a JSON object (``invalid_response``).
+        OAuthHttpError: A 3xx regardless of the body, or another error status
+            without an OAuth error body.
     """
+    res.raise_for_redirect(operation)
     try:
         data = json.loads(res.body)
     except (ValueError, RecursionError):

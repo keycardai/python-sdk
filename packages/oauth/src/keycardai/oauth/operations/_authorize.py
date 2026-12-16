@@ -164,10 +164,12 @@ def _parse_token_http_response(
 ) -> TokenResponse:
     """Parse a token endpoint response.
 
-    A 2xx is a success and must have ``access_token``. Any other status is an
-    error: ``error_cls`` when the body is an OAuth error (RFC 6749 Section
-    5.2), OAuthHttpError otherwise.
+    A 2xx is a success and must have ``access_token``. A 3xx raises
+    OAuthHttpError regardless of the body. For other errors, raise
+    ``error_cls`` for an OAuth error body (RFC 6749 Section 5.2) and
+    OAuthHttpError otherwise.
     """
+    res.raise_for_redirect(operation)
     if not 200 <= res.status < 300:
         full_body = res.body.decode("utf-8", "ignore")
         try:

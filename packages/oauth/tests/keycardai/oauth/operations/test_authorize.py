@@ -277,8 +277,12 @@ GRANT_ERROR = object()
             id="2xx-empty-is-invalid_response",
         ),
         pytest.param(
-            302, b'{"error":"invalid_grant"}', GRANT_ERROR, {"error": "invalid_grant"},
-            id="3xx-error-body-is-oauth-error",
+            302, b'{"error":"invalid_grant"}', OAuthHttpError, {"status_code": 302},
+            id="row-12c-3xx-error-body-is-http-error",
+        ),
+        pytest.param(
+            400, b'{"error":"invalid_grant"}', GRANT_ERROR, {"error": "invalid_grant"},
+            id="4xx-error-body-is-oauth-error",
         ),
         pytest.param(
             302, b'{"access_token":"at"}', OAuthHttpError, {"status_code": 302, "retryable": False},

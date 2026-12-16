@@ -57,7 +57,7 @@ class OAuthError(Exception):
 class OAuthHttpError(OAuthError):
     """HTTP-level errors with retry guidance.
 
-    Raised for HTTP status codes indicating server or client errors.
+    Raised for HTTP status codes indicating redirects, server or client errors.
     Includes deterministic retriability classification.
 
     The ``retriable`` attribute is legacy; prefer the ``retryable``

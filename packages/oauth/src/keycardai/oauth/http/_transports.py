@@ -307,7 +307,10 @@ class HttpxTransport:
                 timeout=timeout if timeout is not None else self.config.timeout,
                 follow_redirects=False,
             ) as r:
-                body = _read_bounded_sync(r, operation)
+                body = (
+                    b"" if 300 <= r.status_code < 400
+                    else _read_bounded_sync(r, operation)
+                )
                 return HttpResponse(
                     status=r.status_code, headers=dict(r.headers), body=body
                 )
@@ -400,7 +403,10 @@ class HttpxAsyncTransport:
             )
             r = await client.send(request, stream=True, follow_redirects=False)
             try:
-                body = await _read_bounded_async(r, operation)
+                body = (
+                    b"" if 300 <= r.status_code < 400
+                    else await _read_bounded_async(r, operation)
+                )
             finally:
                 await r.aclose()
             return HttpResponse(status=r.status_code, headers=dict(r.headers), body=body)

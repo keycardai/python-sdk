@@ -84,6 +84,7 @@ def parse_client_credentials_http_response(res: HttpResponse) -> TokenResponse:
         OAuthHttpError: If HTTP error status
         OAuthProtocolError: If invalid response format
     """
+    res.raise_for_redirect("POST /token (client_credentials)")
     if not 200 <= res.status < 300:
         full_body = res.body.decode("utf-8", "ignore")
         try:

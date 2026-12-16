@@ -582,6 +582,7 @@ async def get_verification_key(token: str, jwks_uri: str) -> str:
 
     Raises:
         ValueError: If key cannot be obtained or token is malformed
+        OAuthHttpError: If the JWKS endpoint returns a 3xx.
     """
     # Extract kid from token header
     try:
@@ -589,6 +590,8 @@ async def get_verification_key(token: str, jwks_uri: str) -> str:
         kid = header.get("kid")
         return await get_jwks_key(kid, jwks_uri, alg=header.get("alg"))
 
+    except OAuthHttpError:
+        raise
     except Exception as e:
         raise ValueError(f"Failed to extract key ID from token: {e}") from e
 
@@ -599,8 +602,9 @@ async def fetch_jwks(
     """Fetch a JWKS document and return its ``keys`` list.
 
     Raises:
-        JWKSFetchError: If the endpoint cannot be reached, returns non-2xx, or
-            the body is not a JSON object with a ``keys`` list.
+        OAuthHttpError: If the endpoint returns a 3xx.
+        JWKSFetchError: If the endpoint cannot be reached, returns another
+            non-200 status, or does not return a JSON object with a ``keys`` list.
     """
     check_endpoint(jwks_uri, "jwks_uri", jwks_uri)
     try:
@@ -608,6 +612,7 @@ async def fetch_jwks(
         transport = HttpxAsyncTransport(config=config)
         request = HttpRequest(method="GET", url=jwks_uri, headers={}, body=b"")
         response = await transport.request_raw(request, timeout=timeout)
+        response.raise_for_redirect()
         if response.status != 200:
             cause = OAuthHttpError(
                 response.status,
@@ -623,7 +628,7 @@ async def fetch_jwks(
         if not isinstance(keys, list):
             raise JWKSFetchError("JWKS document has no keys list")
         return keys
-    except JWKSError:
+    except (JWKSError, OAuthHttpError):
         raise
     except ResponseBodyTooLargeError as e:
         raise JWKSFetchError(
@@ -723,7 +728,9 @@ async def get_jwks_key(
         Public key for verification (PEM format)
 
     Raises:
-        JWKSFetchError: If the JWKS endpoint cannot be reached or returns non-2xx.
+        OAuthHttpError: If the JWKS endpoint returns a 3xx.
+        JWKSFetchError: If the JWKS endpoint cannot be reached or returns another
+            non-200 status.
         JWKSKeyNotFoundError: If the requested key is not present in the JWKS.
     """
 
