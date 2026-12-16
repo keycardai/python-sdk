@@ -30,7 +30,7 @@ from keycardai.oauth.pkce import begin_authorization, refresh_authorization
 from keycardai.oauth.server.exceptions import JWKSDiscoveryError
 from keycardai.oauth.server.verifier import TokenVerifier
 from keycardai.oauth.types.models import DeviceAuthorization
-from keycardai.oauth.utils.jwt import fetch_jwks
+from keycardai.oauth.utils.jwt import fetch_jwks, get_verification_key
 
 pytestmark = pytest.mark.asyncio
 HTTPS = "https://zone.example.com"
@@ -430,3 +430,26 @@ async def test_row_12c_jwks_does_not_follow_redirects(monkeypatch, redirect_body
     assert exc_info.value.__cause__.status_code == 302
     assert seen == [HTTPS + "/jwks"]
     assert REDIRECT_TARGET not in seen
+
+
+async def test_row_12c_get_verification_key_preserves_value_error(monkeypatch):
+    seen: list[str] = []
+    mock_transport = httpx.MockTransport(_redirect_handler(HTTPS, None, seen, ({}, b"")))
+
+    class _MockAsyncTransport(HttpxAsyncTransport):
+        def _create_client(self) -> httpx.AsyncClient:
+            return httpx.AsyncClient(transport=mock_transport, follow_redirects=True)
+
+    monkeypatch.setattr(
+        "keycardai.oauth.utils.jwt.HttpxAsyncTransport", _MockAsyncTransport
+    )
+    monkeypatch.setattr(
+        "keycardai.oauth.utils.jwt.get_header", lambda _: {"kid": "key", "alg": "RS256"}
+    )
+    with pytest.raises(ValueError) as exc_info:
+        await get_verification_key("token", HTTPS + "/jwks")
+
+    assert isinstance(exc_info.value, OAuthHttpError)
+    assert isinstance(exc_info.value, JWKSFetchError)
+    assert exc_info.value.status_code == 302
+    assert seen == [HTTPS + "/jwks"]

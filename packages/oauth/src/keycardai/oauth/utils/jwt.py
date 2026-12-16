@@ -571,6 +571,10 @@ def parse_jwt_access_token(
         raise ValueError(f"Failed to create JWTAccessToken model: {e}") from e
 
 
+class _VerificationKeyRedirectError(_JWKSFetchRedirectError, ValueError):
+    """A JWKS redirect while obtaining a verification key."""
+
+
 async def get_verification_key(token: str, jwks_uri: str) -> str:
     """Get the verification key for a JWT token from JWKS.
 
@@ -583,7 +587,8 @@ async def get_verification_key(token: str, jwks_uri: str) -> str:
 
     Raises:
         ValueError: If key cannot be obtained or token is malformed
-        OAuthHttpError: If the JWKS endpoint returns a 3xx.
+        OAuthHttpError: If the JWKS endpoint returns a 3xx. This is also a
+            ValueError and a JWKSFetchError.
     """
     # Extract kid from token header
     try:
@@ -591,8 +596,8 @@ async def get_verification_key(token: str, jwks_uri: str) -> str:
         kid = header.get("kid")
         return await get_jwks_key(kid, jwks_uri, alg=header.get("alg"))
 
-    except OAuthHttpError:
-        raise
+    except _JWKSFetchRedirectError as e:
+        raise _VerificationKeyRedirectError(e) from e
     except Exception as e:
         raise ValueError(f"Failed to extract key ID from token: {e}") from e
 
