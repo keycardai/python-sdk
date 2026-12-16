@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from urllib.parse import urlsplit
 
 from anyio import fail_after
 
@@ -17,6 +16,8 @@ from keycardai.oauth.exceptions import (
     OAuthProtocolError,
 )
 from keycardai.oauth.server.client_factory import ClientFactory
+
+from ..shared.zone import validate_issuer
 
 logger = logging.getLogger(__name__)
 
@@ -51,8 +52,7 @@ class TokenIntrospector:
         try:
             if issuer is None:
                 raise ConfigError("The verified token has no issuer")
-            if urlsplit(issuer).scheme != "https":
-                raise ConfigError("Token introspection requires an HTTPS issuer")
+            validate_issuer(issuer)
             client = self._clients.get(issuer)
             if client is None:
                 client = self._factory.create_async_client(
