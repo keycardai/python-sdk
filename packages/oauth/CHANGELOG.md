@@ -1,3 +1,6 @@
+## 0.52.1-keycardai-oauth (2026-12-16)
+- fix(keycardai-oauth): strip Authorization on unmatched redirects (SDK-224) (#622)
+
 ## 0.52.0-keycardai-oauth (2026-12-15)
 
 ### BREAKING CHANGE
