@@ -9,7 +9,7 @@ from keycardai.oauth.types.models import OAuthClientMetadata
 
 from ...logging_config import get_logger
 from ..storage_facades import OAuthStorage
-from ._client import default_client_factory
+from ._client import check_auth_server_url, default_client_factory
 
 logger = get_logger(__name__)
 
@@ -118,6 +118,9 @@ class OAuthClientRegistrationService:
         registration_endpoint = auth_server_metadata.get("registration_endpoint")
         if not registration_endpoint:
             raise ValueError("Authorization server does not support dynamic registration")
+        if "issuer" in auth_server_metadata:
+            check_auth_server_url(auth_server_metadata["issuer"], "issuer")
+        check_auth_server_url(registration_endpoint, "registration_endpoint")
 
         logger.info(f"Registering new OAuth client: {self.client_name}")
 
@@ -132,6 +135,7 @@ class OAuthClientRegistrationService:
         async with self.client_factory() as client:
             response = await client.post(
                 registration_endpoint,
+                follow_redirects=False,
                 json=client_metadata.model_dump(mode="json"),
                 headers={"Content-Type": "application/json"}
             )
@@ -147,4 +151,3 @@ class OAuthClientRegistrationService:
         logger.info(f"Registered and cached client: {data.get('client_id')}")
 
         return data
-

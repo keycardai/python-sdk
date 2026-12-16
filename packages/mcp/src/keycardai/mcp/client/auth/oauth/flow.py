@@ -9,6 +9,7 @@ from mcp.client.auth import PKCEParameters
 
 from ...logging_config import get_logger
 from ..storage_facades import OAuthStorage
+from ._client import check_auth_server_url
 
 logger = get_logger(__name__)
 
@@ -106,6 +107,11 @@ class OAuthFlowInitiatorService:
             raise ValueError("Missing client_id in client info")
         if not client_info.get("redirect_uris"):
             raise ValueError("Missing redirect_uris in client info")
+        if "issuer" in auth_server_metadata:
+            check_auth_server_url(auth_server_metadata["issuer"], "issuer")
+        check_auth_server_url(
+            auth_server_metadata["authorization_endpoint"], "authorization_endpoint"
+        )
 
         pkce = PKCEParameters.generate()
 
@@ -195,4 +201,3 @@ class OAuthFlowInitiatorService:
         authorization_url = urlunsplit(endpoint._replace(query="&".join(query)))
 
         return authorization_url
-

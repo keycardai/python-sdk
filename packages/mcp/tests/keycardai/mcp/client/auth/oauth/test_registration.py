@@ -10,11 +10,12 @@ This module tests the OAuthClientRegistrationService class, focusing on:
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from httpx import AsyncClient
+from httpx import AsyncClient, MockTransport, Response
 
 from keycardai.mcp.client.auth.oauth.registration import OAuthClientRegistrationService
 from keycardai.mcp.client.auth.storage_facades import OAuthStorage
 from keycardai.mcp.client.storage import InMemoryBackend, NamespacedStorage
+from keycardai.oauth.exceptions import ConfigError
 
 
 @pytest.fixture
@@ -61,6 +62,40 @@ def create_registration_service(oauth_storage, client_name="Test Client", client
 
 
 # ===== Registration Tests =====
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("endpoint", "allowed"),
+    [
+        pytest.param("http://auth.example.com/register", False, id="row-12a-plaintext"),
+        pytest.param("http://localhost:8080/register", True, id="row-12b-loopback"),
+    ],
+)
+async def test_rows_12a_and_12b_registration_endpoint(
+    oauth_storage, auth_server_metadata, redirect_uris, endpoint, allowed
+):
+    requests = []
+
+    def upstream(request):
+        requests.append((request.method, str(request.url)))
+        return Response(201, json={"client_id": "client", "redirect_uris": redirect_uris})
+
+    service = create_registration_service(
+        oauth_storage,
+        client_factory=lambda: AsyncClient(transport=MockTransport(upstream)),
+    )
+    metadata = {**auth_server_metadata, "registration_endpoint": endpoint}
+    if allowed:
+        result = await service.get_or_register_client(metadata, redirect_uris)
+        assert result["client_id"] == "client"
+        assert requests == [("POST", endpoint)]
+    else:
+        with pytest.raises(
+            ConfigError, match="registration_endpoint must be an HTTPS URL"
+        ):
+            await service.get_or_register_client(metadata, redirect_uris)
+        assert requests == []
 
 
 @pytest.mark.asyncio
@@ -335,4 +370,3 @@ async def test_registration_normalizes_empty_strings(oauth_storage, auth_server_
     assert client_info["tos_uri"] is None
     # Non-empty fields should be unchanged
     assert client_info["other_field"] == "not_empty"
-

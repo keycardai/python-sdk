@@ -16,6 +16,7 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Mount, Route
 from starlette.testclient import TestClient
 
+from keycardai.oauth.exceptions import ConfigError
 from keycardai.oauth.types.models import JsonWebKeySet
 from keycardai.starlette import (
     AuthProvider,
@@ -102,6 +103,24 @@ def test_row_4a_4b_and_integration_2_zone_proxy(upstream):
         assert client.get(AS_PATH).status_code == 404
         assert client.get(f"{AS_PATH}/unknown").status_code == 404
     assert mock.get.call_count == 2
+
+
+@pytest.mark.parametrize("zone_issuers", [None, {"a": "http://auth.example"}])
+def test_row_12_metadata_proxy_rejects_plaintext_issuer(upstream, zone_issuers):
+    mock, _ = upstream
+    with pytest.raises(ConfigError, match="issuer must use HTTPS"):
+        authorization_server_metadata("http://auth.example", zone_issuers=zone_issuers)
+    mock.get.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "issuer", ["http://localhost:8080", "http://127.0.0.1", "http://[::1]:3000"]
+)
+def test_row_12b_metadata_proxy_allows_loopback(upstream, issuer):
+    mock, document = upstream
+    with TestClient(metadata_app(issuer=issuer)) as client:
+        assert client.get(AS_PATH).json() == document
+    mock.get.assert_called_once_with(f"{issuer}{AS_PATH}")
 
 
 def test_row_4b_unknown_zone_can_match_another_route(upstream):

@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 
+from .._origin import check_endpoint
 from ..exceptions import ConfigError
 
 
@@ -147,7 +148,8 @@ async def resolve_issuer_from_challenge(
     if not auth_servers:
         raise ValueError("No authorization_servers in resource metadata")
 
-    return str(auth_servers[0]).rstrip("/")
+    issuer = str(auth_servers[0]).rstrip("/")
+    return check_endpoint(issuer, "issuer", issuer)
 
 
 async def _fetch_resource_metadata(

@@ -242,16 +242,17 @@ class JWKSDiscoveryError(OAuthServerError):
         return None
 
 
-class JWKSUriValidationError(OAuthServerError):
-    """The discovered jwks_uri is not same-origin with the issuer.
+class JWKSUriValidationError(OAuthServerError, ConfigError):
+    """The JWKS URI is not a permitted URL.
 
     Guards against a tampered or misconfigured discovery document pointing key
     resolution at an origin other than the issuer's.
     """
 
-    def __init__(self, issuer: str, jwks_uri: str):
+    def __init__(self, issuer: str, jwks_uri: str, *, message: str | None = None):
         super().__init__(
-            f"Discovered jwks_uri '{jwks_uri}' is not same-origin with issuer '{issuer}'"
+            message
+            or f"Discovered jwks_uri '{jwks_uri}' is not same-origin with issuer '{issuer}'"
         )
 
 
@@ -276,7 +277,7 @@ class UnsupportedAlgorithmError(OAuthServerError):
         super().__init__(f"Unsupported JWT algorithm: {algorithm}")
 
 
-class VerifierConfigError(OAuthServerError):
+class VerifierConfigError(OAuthServerError, ConfigError):
     """Token verifier configuration is invalid."""
 
     def __init__(self, message: str = "Token verifier configuration is invalid"):

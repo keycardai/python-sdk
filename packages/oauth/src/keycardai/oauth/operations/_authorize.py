@@ -8,6 +8,7 @@ with PKCE support (RFC 7636).
 import json
 from urllib.parse import unquote_plus, urlencode, urlsplit, urlunsplit
 
+from .._origin import check_endpoint
 from ..client_auth import ClientAuthentication
 from ..exceptions import OAuthHttpError, OAuthProtocolError, RefreshGrantError
 from ..http._context import HTTPContext
@@ -60,7 +61,9 @@ def build_authorize_url(
     if state:
         params["state"] = state
 
-    endpoint = urlsplit(authorize_endpoint)
+    endpoint = urlsplit(
+        check_endpoint(authorize_endpoint, "authorization_endpoint", authorize_endpoint)
+    )
     query = [
         entry
         for entry in endpoint.query.split("&")

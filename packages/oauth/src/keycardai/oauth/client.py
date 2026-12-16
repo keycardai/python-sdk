@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, TypeVar, overload
 
 from ._metadata_cache import MetadataCache
+from ._origin import check_endpoint
 from .client_auth import (
     ClientAuthentication,
     ClientAuthenticator,
@@ -60,7 +61,6 @@ from .operations._device_authorization import (
     SLOW_DOWN_INCREMENT,
     build_device_authorization_http_request,
     build_device_token_http_request,
-    check_endpoint,
     parse_device_authorization_http_response,
     parse_device_token_http_response,
     undecodable_body_error,
@@ -180,6 +180,7 @@ async def _prepare_exchange_assertion(
     issuer: str,
     endpoints: ResolvedEndpoints,
 ) -> TokenExchangeRequest:
+    check_endpoint(issuer, "token_endpoint", endpoints.token)
     subject_token = request.subject_token
     if subject_token is None:
         raise ConfigError("subject_token is required to prepare token exchange")
@@ -551,15 +552,16 @@ def _introspection_authenticator(
 def _introspection_endpoint(
     issuer: str, metadata: AuthorizationServerMetadata | None
 ) -> str:
-    if metadata is not None and metadata.issuer.rstrip("/") != issuer.rstrip("/"):
-        raise ConfigError(
-            f"issuer {issuer} does not match the metadata issuer {metadata.issuer}"
-        )
+    if metadata is not None:
+        check_endpoint(issuer, "metadata issuer", metadata.issuer)
+        if metadata.issuer.rstrip("/") != issuer.rstrip("/"):
+            raise ConfigError(
+                f"issuer {issuer} does not match the metadata issuer {metadata.issuer}"
+            )
     return check_endpoint(
         issuer,
         "introspection_endpoint",
         metadata.introspection_endpoint if metadata is not None else None,
-        require_https=True,
     )
 
 
@@ -865,6 +867,7 @@ class AsyncClient:
                 back to a guessed endpoint.
             MissingTokenEndpointError: a required token endpoint is missing.
         """
+        check_endpoint(self.issuer, "issuer", self.issuer)
         if not self.config.enable_metadata_discovery:
             return None
 
@@ -1388,6 +1391,9 @@ class AsyncClient:
             request = TokenExchangeRequest(**token_exchange_args)
 
         target_issuer = self.issuer if issuer is None else issuer
+        check_endpoint(target_issuer, "issuer", target_issuer)
+        if issuer is not None:
+            check_endpoint(self.issuer, "issuer", self.issuer)
         auth = self._exchange_auth
         auth_headers = resolve_token_exchange_auth_headers(request, auth, target_issuer)
         if self._exchange_actor is not None and request.actor_token is None:
@@ -1491,11 +1497,13 @@ class AsyncClient:
             if request.client_assertion is None
             else None
         )
-        endpoints = await self._get_current_endpoints()
         target_issuer = issuer if issuer is not None else self.issuer
+        check_endpoint(target_issuer, "issuer", target_issuer)
+        endpoints = await self._get_current_endpoints()
         client_auth = (
             await authenticator.client_authentication(
-                issuer=target_issuer, endpoint=endpoints.token
+                issuer=target_issuer,
+                endpoint=check_endpoint(target_issuer, "token_endpoint", endpoints.token),
             )
             if authenticator is not None
             else None
@@ -1570,7 +1578,8 @@ class AsyncClient:
         auth = self.auth_strategy
         if authenticator is not None:
             client_auth = await authenticator.client_authentication(
-                issuer=self.issuer, endpoint=endpoints.token
+                issuer=self.issuer,
+                endpoint=check_endpoint(self.issuer, "token_endpoint", endpoints.token),
             )
             auth = NoneAuth()
 
@@ -1651,7 +1660,8 @@ class AsyncClient:
         auth = self.auth_strategy
         if authenticator is not None:
             client_auth = await authenticator.client_authentication(
-                issuer=self.issuer, endpoint=endpoints.token
+                issuer=self.issuer,
+                endpoint=check_endpoint(self.issuer, "token_endpoint", endpoints.token),
             )
             auth = NoneAuth()
 
@@ -1700,7 +1710,7 @@ class AsyncClient:
         Pre-discovered ``metadata`` is used as is, with no discovery request.
         Its issuer must match the client's issuer, ignoring a trailing slash;
         the client's issuer is the one returned. A token endpoint override
-        wins over ``metadata`` and discovery alike. Revocation requires HTTPS.
+        wins over ``metadata`` and discovery alike.
         Otherwise the endpoint comes from discovered metadata. When that
         metadata fails the endpoint check, the client discovers again once
         the metadata is older than ``negative_ttl``, so a failed check is
@@ -1713,15 +1723,17 @@ class AsyncClient:
                 endpoint is missing or has an invalid URL.
             AuthorizationServerDiscoveryError: Discovery failed.
         """
+        check_endpoint(self.issuer, "issuer", self.issuer)
+
         def endpoint(metadata: AuthorizationServerMetadata | None) -> str:
             return check_endpoint(
                 self.issuer,
                 name,
                 self._advertised_endpoint(metadata, name),
-                require_https=name == "revocation_endpoint",
             )
 
         if metadata is not None:
+            check_endpoint(self.issuer, "metadata issuer", metadata.issuer)
             if metadata.issuer.rstrip("/") != self.issuer.rstrip("/"):
                 raise ConfigError(
                     f"issuer {self.issuer} does not match the metadata issuer "
@@ -2132,6 +2144,7 @@ class AsyncClient:
         Basic authentication on the client. Results are not cached, and
         requests are not retried.
         """
+        check_endpoint(self.issuer, "issuer", self.issuer)
         authenticator = _introspection_authenticator(
             token,
             self._credential if credential is None else credential,
@@ -2236,7 +2249,7 @@ class AsyncClient:
         success does not mean a session was revoked.
 
         The endpoint is ``revocation_endpoint`` from ``metadata`` or
-        discovery. The issuer and endpoint must be absolute HTTPS URLs.
+        discovery. The issuer and endpoint must use HTTPS or loopback HTTP.
         Only HTTP 200 is success.
 
         Client authentication, in order of precedence:
@@ -2282,7 +2295,6 @@ class AsyncClient:
         authenticator = self._revocation_client_authenticator(
             client_id, client_secret, credential
         )
-        check_endpoint(self.issuer, "issuer", self.issuer, require_https=True)
         issuer, endpoint = await self._resolve_advertised_endpoint(
             metadata, "revocation_endpoint"
         )
@@ -2398,6 +2410,7 @@ class AsyncClient:
         )
 
         target_issuer = issuer if issuer is not None else self.issuer
+        check_endpoint(target_issuer, "issuer", target_issuer)
         auth = self._exchange_auth
         auth_headers = resolve_token_exchange_auth_headers(request, auth, target_issuer)
         endpoints = await self._get_current_endpoints()
@@ -2580,6 +2593,7 @@ class Client:
                 back to a guessed endpoint.
             MissingTokenEndpointError: a required token endpoint is missing.
         """
+        check_endpoint(self.issuer, "issuer", self.issuer)
         if not self.config.enable_metadata_discovery:
             return None
 
@@ -2921,6 +2935,7 @@ class Client:
         Basic authentication on the client. Results are not cached, and
         requests are not retried.
         """
+        check_endpoint(self.issuer, "issuer", self.issuer)
         authenticator = _introspection_authenticator(
             token,
             self._credential if credential is None else credential,
@@ -3104,6 +3119,9 @@ class Client:
             request = TokenExchangeRequest(**token_exchange_args)
 
         target_issuer = self.issuer if issuer is None else issuer
+        check_endpoint(target_issuer, "issuer", target_issuer)
+        if issuer is not None:
+            check_endpoint(self.issuer, "issuer", self.issuer)
         timeout = self.config.timeout if request.timeout is None else request.timeout
         auth = self._exchange_auth
         auth_headers = resolve_token_exchange_auth_headers(request, auth, target_issuer)
@@ -3218,8 +3236,9 @@ class Client:
             if request.client_assertion is None
             else None
         )
-        endpoints = self._get_current_endpoints()
         target_issuer = issuer if issuer is not None else self.issuer
+        check_endpoint(target_issuer, "issuer", target_issuer)
+        endpoints = self._get_current_endpoints()
         client_auth = self._authenticate_grant(
             authenticator, target_issuer, endpoints.token, self.config.timeout
         )
@@ -3246,7 +3265,10 @@ class Client:
         if authenticator is None:
             return None
         return _run_credential_operation(
-            authenticator.client_authentication(issuer=issuer, endpoint=endpoint),
+            authenticator.client_authentication(
+                issuer=issuer,
+                endpoint=check_endpoint(issuer, "token_endpoint", endpoint),
+            ),
             timeout,
             "grant client authentication",
         )
@@ -3450,6 +3472,7 @@ class Client:
         )
 
         target_issuer = issuer if issuer is not None else self.issuer
+        check_endpoint(target_issuer, "issuer", target_issuer)
         auth = self._exchange_auth
         auth_headers = resolve_token_exchange_auth_headers(request, auth, target_issuer)
         endpoints = self._get_current_endpoints()

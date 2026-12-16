@@ -245,7 +245,9 @@ def test_custom_route_middleware_preserves_introspection_errors(
 
 
 def test_introspection_never_discovers_metadata_over_plaintext(mock_client_factory):
-    with pytest.raises(AuthProviderConfigurationError, match="requires an HTTPS issuer"):
+    with pytest.raises(
+        AuthProviderConfigurationError, match="^issuer must use HTTPS or loopback HTTP$"
+    ):
         AuthProvider(
             zone_url="http://issuer.example",
             mcp_server_url=RESOURCE,
@@ -255,6 +257,34 @@ def test_introspection_never_discovers_metadata_over_plaintext(mock_client_facto
         )
     mock_client_factory.create_client.assert_not_called()
     mock_client_factory.create_async_client.assert_not_called()
+
+
+@pytest.mark.parametrize("issuer", ["http://localhost:8080", "http://[::1]:3000"])
+def test_row_12b_loopback_issuer_creates_introspection_client(
+    mock_client_factory, mock_client, issuer
+):
+    mock_client_factory.create_client.side_effect = None
+    mock_client_factory.create_client.return_value = mock_client
+    AuthProvider(
+        zone_url=issuer,
+        mcp_server_url=RESOURCE,
+        introspect=True,
+        application_credential=CREDENTIAL,
+        client_factory=mock_client_factory,
+    )
+    assert mock_client_factory.create_async_client.call_args_list[0].args[0] == issuer
+
+
+def test_row_12a_plaintext_jwks_is_a_config_error(mock_client_factory, mock_metadata):
+    mock_metadata.jwks_uri = "http://keys.example.com/jwks"
+    with pytest.raises(
+        AuthProviderConfigurationError, match="^jwks_uri must use HTTPS or loopback HTTP$"
+    ):
+        AuthProvider(
+            zone_url=mock_zone_url,
+            mcp_server_url=RESOURCE,
+            client_factory=mock_client_factory,
+        )
 
 
 def test_introspection_deadline_covers_discovery_and_post(

@@ -154,7 +154,7 @@ class TestOAuthUnifiedStrategy:
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
             mock_client.__aexit__ = AsyncMock(return_value=None)
 
-            async def mock_get(url):
+            async def mock_get(url, *, follow_redirects=False):
                 responses = [mock_resource_response, mock_auth_server_response]
                 response = responses[get_call_count[0]]
                 get_call_count[0] += 1

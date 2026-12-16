@@ -12,6 +12,7 @@ Keycard zone access tokens are authorization-only: identity claims such as
 import json
 import re
 
+from .._origin import check_endpoint
 from ..exceptions import (
     ConfigError,
     InvalidTokenError,
@@ -42,6 +43,7 @@ def resolve_userinfo_endpoint(metadata: AuthorizationServerMetadata) -> str:
     Raises:
         ConfigError: If the metadata has no ``userinfo_endpoint``.
     """
+    check_endpoint(metadata.issuer, "metadata issuer", metadata.issuer)
     if not metadata.userinfo_endpoint:
         raise ConfigError(
             f"Authorization server '{metadata.issuer}' does not advertise a "

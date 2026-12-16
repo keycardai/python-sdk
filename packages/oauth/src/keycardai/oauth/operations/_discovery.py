@@ -6,6 +6,7 @@ using the new HTTP transport layer with byte-level operations.
 
 import json
 
+from .._origin import check_endpoint
 from ..exceptions import OAuthHttpError, OAuthProtocolError
 from ..http._context import HTTPContext
 from ..http._wire import HttpRequest, HttpResponse
@@ -32,7 +33,7 @@ def build_discovery_http_request(
     # Construct discovery URL according to RFC 8414 Section 3
     # Format: {issuer}/.well-known/oauth-authorization-server
     discovery_url = WellKnownEndpoint.construct_url(
-        request.issuer,
+        check_endpoint(request.issuer, "issuer", request.issuer),
         WellKnownEndpoint.OAUTH_AUTHORIZATION_SERVER
     )
 

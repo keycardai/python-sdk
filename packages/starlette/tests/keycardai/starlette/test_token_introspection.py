@@ -15,7 +15,13 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from keycardai.oauth import AsyncClient, BasicAuth, ConfigError, NetworkError
+from keycardai.oauth import (
+    AsyncClient,
+    BasicAuth,
+    ConfigError,
+    NetworkError,
+    TokenIntrospection,
+)
 from keycardai.oauth.http._wire import HttpResponse
 from keycardai.oauth.server import ClientSecret, TokenVerifier
 from keycardai.oauth.server._cache import JWKSKey
@@ -322,6 +328,16 @@ def test_introspection_never_discovers_metadata_over_plaintext(app, bearer):
     assert_unavailable(client.get("/mcp", headers=bearer(issuer=issuer)))
     assert wire.requests == []
     assert app[1] == []
+
+
+@pytest.mark.parametrize("issuer", ["http://localhost:8080", "http://[::1]:3000"])
+def test_row_12b_loopback_issuer_reaches_introspection(app, bearer, issuer, monkeypatch):
+    introspect = AsyncMock(return_value=TokenIntrospection(active=True))
+    monkeypatch.setattr(AsyncClient, "introspect_token", introspect)
+    client = backend(app, Wire(), issuers=issuer, introspect=True, credential=CREDENTIAL)
+    response = client.get("/mcp", headers=bearer(issuer=issuer))
+    assert response.status_code == 200
+    introspect.assert_awaited_once()
 
 
 def test_introspection_deadline_covers_discovery_and_post(app, bearer):

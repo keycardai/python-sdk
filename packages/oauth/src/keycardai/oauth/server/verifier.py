@@ -23,7 +23,9 @@ from keycardai.oauth._metadata_cache import (
     MetadataCache,
     MetadataRetryDelay,
 )
+from keycardai.oauth._origin import check_endpoint
 from keycardai.oauth.exceptions import (
+    ConfigError,
     InvalidTokenError,
     JWKSFetchError,
     JWKSKeyNotFoundError,
@@ -196,15 +198,20 @@ class TokenVerifier:
     def _discover_jwks_uri(
         self, issuer: str | None = None, zone_id: str | None = None
     ) -> str:
-        # An explicitly configured jwks_uri is static and bypasses discovery.
-        if self.jwks_uri:
-            return self.jwks_uri
-
         discovery_issuer = issuer
         if discovery_issuer is None:
             discovery_issuer = self.issuer
             if self.enable_multi_zone and zone_id:
                 discovery_issuer = self._create_zone_scoped_url(self.issuer, zone_id)
+        try:
+            check_endpoint(discovery_issuer, "issuer", discovery_issuer)
+        except ConfigError as e:
+            raise VerifierConfigError(str(e)) from e
+
+        # An explicitly configured jwks_uri is static and bypasses discovery.
+        if self.jwks_uri:
+            return self.jwks_uri
+
         cache_key = (
             "__default__" if discovery_issuer == self.issuer else f"issuer:{discovery_issuer}"
         )
@@ -261,6 +268,10 @@ class TokenVerifier:
             return cache.store_success(discovered_uri)
 
     def _assert_same_origin(self, issuer: str, jwks_uri: str) -> None:
+        try:
+            check_endpoint(issuer, "jwks_uri", jwks_uri)
+        except ConfigError as e:
+            raise JWKSUriValidationError(issuer, jwks_uri, message=str(e)) from e
         issuer_url = AnyHttpUrl(issuer)
         jwks_url = AnyHttpUrl(jwks_uri)
         if (

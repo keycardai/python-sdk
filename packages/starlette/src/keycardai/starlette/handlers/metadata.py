@@ -15,7 +15,7 @@ from starlette.responses import JSONResponse, Response
 
 from ..binding import Audience, ResourceBinding, metadata_url, resolve_binding
 from ..shared.starlette import get_base_url
-from ..shared.zone import is_valid_zone_id
+from ..shared.zone import is_valid_zone_id, validate_issuer
 
 CORS_HEADERS = {"Access-Control-Allow-Origin": "*"}
 
@@ -268,6 +268,11 @@ def authorization_server_metadata(
             taken from the request path.
         timeout: Timeout in seconds for the upstream metadata fetch.
     """
+    if zone_issuers is None:
+        validate_issuer(issuer)
+    else:
+        for configured_issuer in zone_issuers.values():
+            validate_issuer(configured_issuer)
 
     def wrapper(request: Request) -> Response:
         actual_issuer = issuer
@@ -293,6 +298,7 @@ def authorization_server_metadata(
                 )
 
             issuer_url = str(actual_issuer).rstrip("/")
+            validate_issuer(issuer_url)
             # Explicit timeout so a slow upstream cannot pin a Starlette threadpool
             # worker indefinitely. Sync httpx.Client is fine here because Starlette
             # dispatches sync handlers to a threadpool, not the event loop.

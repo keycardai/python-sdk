@@ -46,6 +46,7 @@ from joserfc import jws, jwt as jose_jwt
 from joserfc.jwk import ECKey, OctKey, OKPKey, RSAKey, import_key
 from pydantic import BaseModel
 
+from .._origin import check_endpoint
 from ..exceptions import (
     JWKSError,
     JWKSFetchError,
@@ -601,6 +602,7 @@ async def fetch_jwks(
         JWKSFetchError: If the endpoint cannot be reached, returns non-2xx, or
             the body is not a JSON object with a ``keys`` list.
     """
+    check_endpoint(jwks_uri, "jwks_uri", jwks_uri)
     try:
         config = ClientConfig()
         transport = HttpxAsyncTransport(config=config)

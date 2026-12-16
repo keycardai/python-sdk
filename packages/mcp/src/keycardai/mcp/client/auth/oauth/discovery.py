@@ -6,9 +6,11 @@ from typing import Any
 from httpx import AsyncClient, Response
 from httpx2 import Response as Httpx2Response
 
+from keycardai.oauth.exceptions import ConfigError
+
 from ...logging_config import get_logger
 from ..storage_facades import OAuthStorage
-from ._client import default_client_factory
+from ._client import check_auth_server_url, default_client_factory
 
 logger = get_logger(__name__)
 
@@ -119,6 +121,8 @@ class OAuthDiscoveryService:
         # TODO: cache TTL management
         cached_metadata = await self.storage.get_auth_server_metadata()
         if cached_metadata:
+            if "issuer" in cached_metadata:
+                check_auth_server_url(cached_metadata["issuer"], "issuer")
             logger.debug("Using cached authorization server metadata")
             return cached_metadata
 
@@ -128,16 +132,20 @@ class OAuthDiscoveryService:
         if not auth_servers:
             raise ValueError("No authorization servers in resource metadata")
 
+        config_error = None
         for auth_server_url in auth_servers:
             try:
+                check_auth_server_url(auth_server_url, "issuer")
                 # TODO: url builder pattern
                 metadata_url = f"{auth_server_url}/.well-known/oauth-authorization-server"
 
                 async with self.client_factory() as client:
-                    response = await client.get(metadata_url)
+                    response = await client.get(metadata_url, follow_redirects=False)
                     response.raise_for_status()
 
                     data = response.json()
+                    if "issuer" in data:
+                        check_auth_server_url(data["issuer"], "issuer")
 
                     if "registration_endpoint" not in data:
                         # Don't expose full metadata - may contain internal configuration
@@ -148,8 +156,12 @@ class OAuthDiscoveryService:
 
                     return data
 
+            except ConfigError as e:
+                config_error = e
             except Exception as e:
                 logger.debug(f"Failed to discover {auth_server_url}: {e}")
                 continue
 
+        if config_error is not None:
+            raise config_error
         raise ValueError("Failed to discover any authorization server")
