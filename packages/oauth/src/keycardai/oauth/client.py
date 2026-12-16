@@ -30,6 +30,7 @@ from .exceptions import (
     OAuthHttpError,
     ResponseBodyTooLargeError,
     TokenRevocationError,
+    _AuthorizationServerDiscoveryRedirectError,
     _is_transient_status,
 )
 from .http._context import build_http_context
@@ -489,10 +490,14 @@ def _resolve_discovery_issuer(args: dict[str, Any], default_issuer: str) -> str:
     return args.get("issuer", default_issuer)
 
 
+def _discovery_error(issuer: str, cause: Exception) -> AuthorizationServerDiscoveryError:
+    if isinstance(cause, OAuthHttpError) and 300 <= cause.status_code < 400:
+        return _AuthorizationServerDiscoveryRedirectError(issuer, cause=cause)
+    return AuthorizationServerDiscoveryError(issuer, cause=cause)
+
+
 def _cached_metadata_for_endpoint(
-    cache: MetadataCache[
-        AuthorizationServerMetadata, AuthorizationServerDiscoveryError | OAuthHttpError
-    ],
+    cache: MetadataCache[AuthorizationServerMetadata, AuthorizationServerDiscoveryError],
     endpoint_name: str | None,
     *,
     overridden: bool,
@@ -838,7 +843,7 @@ class AsyncClient:
         self._discovered_endpoints: ResolvedEndpoints | None = None
         self._discovered_metadata: AuthorizationServerMetadata | None = None
         self._metadata_cache: MetadataCache[
-            AuthorizationServerMetadata, AuthorizationServerDiscoveryError | OAuthHttpError
+            AuthorizationServerMetadata, AuthorizationServerDiscoveryError
         ] = MetadataCache(self.config.discovery_ttl, self.config.negative_ttl)
         self._discovery_task: asyncio.Task[AuthorizationServerMetadata] | None = None
 
@@ -900,21 +905,15 @@ class AsyncClient:
         try:
             metadata = await self.discover_server_metadata()
         except Exception as e:
-            if isinstance(e, OAuthHttpError) and 300 <= e.status_code < 400:
-                self._metadata_cache.store_failure(e, retryable=False)
-                raise
-            raise self._store_discovery_failure(
-                AuthorizationServerDiscoveryError(self.issuer, cause=e)
-            ) from e
+            raise self._store_discovery_failure(_discovery_error(self.issuer, e)) from e
         return self._store_discovered_metadata(metadata)
 
     def _store_discovery_failure(
         self, error: AuthorizationServerDiscoveryError
     ) -> AuthorizationServerDiscoveryError:
-        self._metadata_cache.store_failure(
+        return self._metadata_cache.store_failure(
             error, retryable=error.retryable, cause=error.cause
         )
-        return error
 
     def _store_discovered_metadata(
         self, metadata: AuthorizationServerMetadata
@@ -2571,7 +2570,7 @@ class Client:
         self._discovered_endpoints: ResolvedEndpoints | None = None
         self._discovered_metadata: AuthorizationServerMetadata | None = None
         self._metadata_cache: MetadataCache[
-            AuthorizationServerMetadata, AuthorizationServerDiscoveryError | OAuthHttpError
+            AuthorizationServerMetadata, AuthorizationServerDiscoveryError
         ] = MetadataCache(self.config.discovery_ttl, self.config.negative_ttl)
         self._discovery_lock = threading.Lock()
 
@@ -2622,11 +2621,8 @@ class Client:
                 try:
                     metadata = self.discover_server_metadata()
                 except Exception as e:
-                    if isinstance(e, OAuthHttpError) and 300 <= e.status_code < 400:
-                        self._metadata_cache.store_failure(e, retryable=False)
-                        raise
                     raise self._store_discovery_failure(
-                        AuthorizationServerDiscoveryError(self.issuer, cause=e)
+                        _discovery_error(self.issuer, e)
                     ) from e
                 self._store_discovered_metadata(metadata)
         return _check_required_token_endpoint(
@@ -2636,10 +2632,9 @@ class Client:
     def _store_discovery_failure(
         self, error: AuthorizationServerDiscoveryError
     ) -> AuthorizationServerDiscoveryError:
-        self._metadata_cache.store_failure(
+        return self._metadata_cache.store_failure(
             error, retryable=error.retryable, cause=error.cause
         )
-        return error
 
     def _store_discovered_metadata(
         self, metadata: AuthorizationServerMetadata

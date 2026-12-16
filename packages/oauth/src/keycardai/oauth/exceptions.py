@@ -341,6 +341,23 @@ class AuthorizationServerDiscoveryError(OAuthError):
         return None
 
 
+class _AuthorizationServerDiscoveryRedirectError(
+    OAuthHttpError, AuthorizationServerDiscoveryError
+):
+    """An authorization-server discovery failure caused by an HTTP redirect."""
+
+    status_code: int
+
+    def __init__(self, issuer: str, *, cause: OAuthHttpError):
+        AuthorizationServerDiscoveryError.__init__(self, issuer, cause=cause)
+        self.headers = cause.headers
+        self.response_body = cause.response_body
+        self.operation = cause.operation
+        self.retriable = cause.retriable
+
+    __str__ = AuthorizationServerDiscoveryError.__str__
+
+
 CredentialPlacementReason = Literal[
     "unsupported_token_type",
     "invalid_method",

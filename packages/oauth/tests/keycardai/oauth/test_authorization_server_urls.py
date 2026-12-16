@@ -11,6 +11,7 @@ import pytest
 
 from keycardai.oauth import (
     AsyncClient,
+    AuthorizationServerDiscoveryError,
     AuthorizationServerMetadata,
     BasicAuth,
     Client,
@@ -25,7 +26,7 @@ from keycardai.oauth.exceptions import (
 )
 from keycardai.oauth.http._transports import HttpxAsyncTransport, HttpxTransport
 from keycardai.oauth.http._wire import HttpResponse
-from keycardai.oauth.pkce import begin_authorization
+from keycardai.oauth.pkce import begin_authorization, refresh_authorization
 from keycardai.oauth.server.exceptions import JWKSDiscoveryError
 from keycardai.oauth.server.verifier import TokenVerifier
 from keycardai.oauth.types.models import DeviceAuthorization
@@ -352,11 +353,35 @@ async def test_row_12c_operations_do_not_follow_redirects(
             await result
 
     assert exc_info.value.status_code == 302
+    if name == "refresh_token_grant" and endpoint is None:
+        assert isinstance(exc_info.value, AuthorizationServerDiscoveryError)
+        assert exc_info.value.retryable is False
     expected = [HTTPS + DISCOVERY]
     if endpoint is not None:
         expected.append(HTTPS + ENDPOINTS[endpoint])
     assert seen == expected
     assert REDIRECT_TARGET not in seen
+
+
+async def test_row_12c_pkce_refresh_discovery_preserves_error_types(monkeypatch):
+    seen: list[str] = []
+    mock_transport = httpx.MockTransport(
+        _redirect_handler(HTTPS, None, seen, ({}, b""))
+    )
+
+    def create_client(self):
+        return httpx.AsyncClient(transport=mock_transport, follow_redirects=True)
+
+    monkeypatch.setattr(HttpxAsyncTransport, "_create_client", create_client)
+
+    with pytest.raises(AuthorizationServerDiscoveryError) as exc_info:
+        await refresh_authorization(
+            issuer=HTTPS, client_id="client", refresh_token="refresh"
+        )
+
+    assert isinstance(exc_info.value, OAuthHttpError)
+    assert exc_info.value.status_code == 302
+    assert seen == [HTTPS + DISCOVERY]
 
 
 async def test_row_12c_verifier_discovery_preserves_http_error():
