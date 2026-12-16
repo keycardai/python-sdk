@@ -269,6 +269,7 @@ class HttpxTransport:
                 "Accept-Encoding": _ACCEPT_ENCODING,
             },
             timeout=self.config.timeout,
+            follow_redirects=False,
         )
 
     def _get_client(self) -> httpx.Client:
@@ -304,6 +305,7 @@ class HttpxTransport:
                 headers=req.headers,
                 content=req.body,  # httpx uses 'content' for raw bytes
                 timeout=timeout if timeout is not None else self.config.timeout,
+                follow_redirects=False,
             ) as r:
                 body = _read_bounded_sync(r, operation)
                 return HttpResponse(
@@ -354,6 +356,7 @@ class HttpxAsyncTransport:
                 "Accept-Encoding": _ACCEPT_ENCODING,
             },
             timeout=self.config.timeout,
+            follow_redirects=False,
         )
 
     def _get_client(self) -> httpx.AsyncClient:
@@ -395,7 +398,7 @@ class HttpxAsyncTransport:
                 content=req.body,
                 timeout=timeout if timeout is not None else self.config.timeout,
             )
-            r = await client.send(request, stream=True)
+            r = await client.send(request, stream=True, follow_redirects=False)
             try:
                 body = await _read_bounded_async(r, operation)
             finally:

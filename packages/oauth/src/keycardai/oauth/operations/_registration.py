@@ -29,7 +29,7 @@ def build_client_registration_http_request(
 def parse_client_registration_http_response(res: HttpResponse) -> ClientRegistrationResponse:
     """Parse HTTP response from OAuth 2.0 Dynamic Client Registration endpoint."""
     # TODO: Handle errors more granularly
-    if res.status >= 400:
+    if not 200 <= res.status < 300:
         # RFC 7591 §3.2.2: a registration error is HTTP 400 with a JSON body
         # carrying an `error` code. Surface it as a typed protocol error so a
         # caller can branch on the code; fall back to the raw HTTP error when

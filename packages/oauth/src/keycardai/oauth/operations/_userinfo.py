@@ -121,7 +121,7 @@ def parse_userinfo_http_response(res: HttpResponse) -> UserInfoResponse:
             error_code=error,
         )
 
-    if res.status >= 400:
+    if not 200 <= res.status < 300:
         raise OAuthHttpError(
             status_code=res.status,
             response_body=res.body[:512].decode("utf-8", "ignore"),

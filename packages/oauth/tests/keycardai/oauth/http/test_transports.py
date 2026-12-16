@@ -75,8 +75,9 @@ class FakeAsyncClient(FakeClient):
     def build_request(self, **kwargs):
         return kwargs
 
-    async def send(self, request, *, stream=False):
+    async def send(self, request, *, stream=False, follow_redirects=False):
         assert stream is True
+        assert follow_redirects is False
         return FakeClient.request(self, **request)
 
     async def aclose(self):
@@ -119,6 +120,7 @@ class TestHttpxTransport:
             "verify": False,
             "headers": {"User-Agent": "ua/1", "Accept-Encoding": "gzip, deflate"},
             "timeout": 7.5,
+            "follow_redirects": False,
         }
 
     def test_timeout_override_and_fallback(self, created):
@@ -191,6 +193,7 @@ class TestHttpxAsyncTransport:
             "verify": False,
             "headers": {"User-Agent": "ua/1", "Accept-Encoding": "gzip, deflate"},
             "timeout": 7.5,
+            "follow_redirects": False,
         }
 
     @pytest.mark.asyncio

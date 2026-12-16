@@ -1,4 +1,4 @@
-"""Unit rows 12, 12a and 12b from specs/base.md."""
+"""Unit rows 12, 12a, 12b and 12c from specs/base.md."""
 
 import inspect
 import json
@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 from urllib.parse import urlsplit
 
+import httpx
 import pytest
 
 from keycardai.oauth import (
@@ -16,7 +17,12 @@ from keycardai.oauth import (
     ClientConfig,
     ConfigError,
 )
-from keycardai.oauth.exceptions import JWKSKeyNotFoundError
+from keycardai.oauth.exceptions import (
+    JWKSFetchError,
+    JWKSKeyNotFoundError,
+    OAuthHttpError,
+)
+from keycardai.oauth.http._transports import HttpxAsyncTransport, HttpxTransport
 from keycardai.oauth.http._wire import HttpResponse
 from keycardai.oauth.pkce import begin_authorization
 from keycardai.oauth.server.verifier import TokenVerifier
@@ -254,3 +260,96 @@ async def test_row_12a_explicit_jwks_uri_sends_no_request(monkeypatch):
     with pytest.raises(ConfigError, match="jwks_uri.*HTTPS"):
         await fetch_jwks(PLAINTEXT + "/jwks")
     transport.assert_not_called()
+
+
+REDIRECT_TARGET = "https://other.example.com/redirected"
+
+
+def _redirect_handler(issuer, endpoint, seen):
+    metadata = {
+        "issuer": issuer,
+        **{name: issuer + path for name, path in ENDPOINTS.items()},
+    }
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        if endpoint is not None and request.url.path == DISCOVERY:
+            return httpx.Response(200, json=metadata)
+        return httpx.Response(302, headers={"Location": REDIRECT_TARGET})
+
+    return handle
+
+
+@pytest.mark.parametrize(
+    ("cls", "name", "endpoint", "kwargs"),
+    [
+        pytest.param(cls, name, endpoint, kwargs, id=f"row-12c-{cls.__name__}-{name}")
+        for name, endpoint, kwargs in OPERATIONS
+        for cls in ([AsyncClient] if name in ASYNC_ONLY else [Client, AsyncClient])
+    ],
+)
+async def test_row_12c_operations_do_not_follow_redirects(cls, name, endpoint, kwargs):
+    seen: list[str] = []
+    mock_transport = httpx.MockTransport(_redirect_handler(HTTPS, endpoint, seen))
+    config = ClientConfig(auto_register_client=False)
+    if cls is Client:
+        transport = HttpxTransport(config=config)
+        transport._client = httpx.Client(transport=mock_transport, follow_redirects=True)
+    else:
+        transport = HttpxAsyncTransport(config=config)
+        transport._create_client = lambda: httpx.AsyncClient(  # type: ignore[method-assign]
+            transport=mock_transport, follow_redirects=True
+        )
+
+    client = cls(
+        HTTPS,
+        auth=BasicAuth("client", "secret"),
+        transport=transport,
+        config=config,
+    )
+    with pytest.raises(OAuthHttpError) as exc_info:
+        if name == "userinfo":
+            result = client.userinfo("token")
+        elif name == "poll_device_token":
+            grant = DeviceAuthorization(
+                **device_grant(HTTPS),
+                expires_at=datetime.now(UTC) + timedelta(minutes=5),
+            )
+            result = getattr(client, name)(grant, **kwargs)
+        else:
+            result = getattr(client, name)(**kwargs)
+        if inspect.isawaitable(result):
+            await result
+
+    assert exc_info.value.status_code == 302
+    expected = [HTTPS + DISCOVERY]
+    if endpoint is not None:
+        expected.append(HTTPS + ENDPOINTS[endpoint])
+    assert seen == expected
+    assert REDIRECT_TARGET not in seen
+
+
+async def test_row_12c_jwks_does_not_follow_redirects(monkeypatch):
+    seen: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(302, headers={"Location": REDIRECT_TARGET})
+
+    mock_transport = httpx.MockTransport(handle)
+
+    class _MockAsyncTransport(HttpxAsyncTransport):
+        def _create_client(self) -> httpx.AsyncClient:
+            return httpx.AsyncClient(transport=mock_transport, follow_redirects=True)
+
+    monkeypatch.setattr(
+        "keycardai.oauth.utils.jwt.HttpxAsyncTransport", _MockAsyncTransport
+    )
+    with pytest.raises(JWKSFetchError) as exc_info:
+        await fetch_jwks(HTTPS + "/jwks")
+
+    assert exc_info.value.status_code == 302
+    assert isinstance(exc_info.value.__cause__, OAuthHttpError)
+    assert exc_info.value.__cause__.status_code == 302
+    assert seen == [HTTPS + "/jwks"]
+    assert REDIRECT_TARGET not in seen
