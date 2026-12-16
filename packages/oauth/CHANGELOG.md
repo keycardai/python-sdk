@@ -1,3 +1,7 @@
+## 0.52.3-keycardai-oauth (2026-12-16)
+- fix(keycardai-oauth): do not follow authorization server redirects (SDK-260) (#629)
+- test(keycardai-oauth): cover an empty Basic user_id in row 43 (SDK-231) (#624)
+
 ## 0.52.2-keycardai-oauth (2026-12-16)
 - fix(keycardai-oauth): require HTTPS for authorization server URLs (#621)
 
