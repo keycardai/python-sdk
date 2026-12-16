@@ -1,3 +1,5 @@
+## 0.9.2-keycardai-fastmcp (2026-12-16)
+
 ## 0.9.1-keycardai-fastmcp (2026-12-15)
 
 ## 0.9.0-keycardai-fastmcp (2026-12-03)
