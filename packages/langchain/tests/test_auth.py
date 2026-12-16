@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from auth_headers import basic_auth
 from langgraph_sdk import Auth
 from starlette.exceptions import HTTPException
 
@@ -133,7 +134,7 @@ async def test_invalid_bearer_is_challenged() -> None:
 
 async def test_non_bearer_authorization_is_challenged() -> None:
     with pytest.raises(HTTPException) as caught:
-        await authenticator()(headers=headers("Basic YWRhOm9wZW4="))
+        await authenticator()(headers=headers(basic_auth("ada", "open")))
     assert caught.value.status_code == 401
 
 

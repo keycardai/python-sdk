@@ -17,6 +17,8 @@ from keycardai.oauth import (
     token_presentation,
 )
 
+from .auth_headers import basic_auth
+
 SECRET = "s3cr3t-value"
 
 PLAID_METHOD = {
@@ -73,7 +75,7 @@ def place(response, allow_header=default_allow_header):
         ),
         pytest.param(
             token("Basic", "pw", user_id="svc"), default_allow_header,
-            {"authorization": "Basic c3ZjOnB3"}, {}, {}, id="row-5-basic",
+            {"authorization": basic_auth("svc", "pw")}, {}, {}, id="row-5-basic",
         ),
         pytest.param(
             api_key({"in": "header", "name": "X-API-Key"}), default_allow_header,
