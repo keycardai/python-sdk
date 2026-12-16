@@ -80,6 +80,7 @@ Conventional commits, `type(scope): description`. Squash merges, so the PR title
 
 ## Testing rule
 
+- **No encoded credentials in test source.** Build `Authorization: Basic …` values when the test runs with `basic_auth` / `basic_credentials` from `packages/oauth/tests/keycardai/oauth/auth_headers.py`, `packages/starlette/tests/keycardai/starlette/auth_headers.py`, or `packages/langchain/tests/auth_headers.py` (or by base64-encoding the plain `id:secret`), never as precomputed base64 literals, including expected values in assertions. Where a spec row writes `base64("…")`, keep it as a call. Secret scanning flags `Basic <base64>` literals even when the credentials are fake.
 - Package tests, CI and examples are hermetic only: no live Keycard zone. Mock with the existing fixtures (e.g. `client_factory` injection, `packages/mcp/tests/fixtures/`). keycardai/templates' eval owns live-zone coverage.
 - `packages/mcp/tests/integration/interactive/` holds older real-zone tests gated behind `RUN_INTERACTIVE_TESTS=1` and `KEYCARD_ZONE_URL`. Do not add to them or wire them into CI.
 - `oauth`, `mcp` and `fastmcp` have a `tests/test_examples.py` that imports every example; keep examples importable without network.

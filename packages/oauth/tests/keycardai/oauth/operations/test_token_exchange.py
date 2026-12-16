@@ -197,7 +197,9 @@ class TestTokenExchangeOperations:
         )
 
         mock_auth = Mock()
-        mock_auth.apply_headers.return_value = {"Authorization": basic_auth("client", "secret")}
+        mock_auth.apply_headers.return_value = {
+            "Authorization": basic_auth("client", "secret")
+        }
 
         context = HTTPContext(
             endpoint="https://auth.example.com/token",
@@ -230,7 +232,9 @@ class TestTokenExchangeOperations:
         )
 
         mock_auth = Mock()
-        mock_auth.apply_headers.return_value = {"Authorization": basic_auth("client", "secret")}
+        mock_auth.apply_headers.return_value = {
+            "Authorization": basic_auth("client", "secret")
+        }
 
         context = HTTPContext(
             endpoint="https://auth.example.com/token",
