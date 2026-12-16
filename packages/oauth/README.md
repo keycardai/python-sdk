@@ -336,11 +336,14 @@ Which requests get a credential:
 - A request gets the token of the granted resource it falls under: same
   scheme, host and port, and a path at or below the resource's path. When
   several resources match, the longest path wins.
-- A request that falls under no granted resource goes out unchanged. Your own
-  `Authorization` header stays.
-- A redirect hop gets the credential only when it falls under the same
-  resource. A hop that loses the credential also loses your `Authorization`
-  header. The client follows up to 10 redirects.
+- An initial request that falls under no granted resource goes out unchanged,
+  including your own `Authorization` header. No redirect hop in that chain
+  gets a credential, and the client removes every `Authorization` header
+  from each hop it follows.
+- A redirect hop gets the credential only when it falls under the initial
+  request's resource and every earlier hop had the credential. The client
+  removes every `Authorization` header from any hop without a credential
+  and follows up to 10 redirects.
 
 When the client refuses a request, it raises before anything is sent:
 
