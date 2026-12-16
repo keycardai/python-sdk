@@ -82,6 +82,10 @@ async def test_row_12c_authorization_server_redirect(operation, method, path, st
             )
 
     assert exc.value.status_code == status
+    if operation == "registration":
+        assert type(exc.value) is OAuthHttpError
+    else:
+        assert isinstance(exc.value, ValueError)
     assert requests == [(method, ISSUER + path)]
 
 
@@ -123,6 +127,7 @@ async def test_row_12c_discovery_tries_other_servers(second_status, expected_err
         with pytest.raises(expected_error) as exc:
             await service.discover_auth_server(candidates)
         if isinstance(exc.value, OAuthHttpError):
+            assert isinstance(exc.value, ValueError)
             assert exc.value.status_code == second_status
 
     assert requests == [ISSUER + path] + ([second_issuer + path] if second_status else [])

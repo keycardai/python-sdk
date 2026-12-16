@@ -115,7 +115,7 @@ class OAuthDiscoveryService:
 
         Raises:
             OAuthHttpError: If discovery fails with a 3xx and no candidate succeeds
-                            or has a configuration error
+                            or has a configuration error. Also a ValueError.
             ValueError: If no authorization servers found, required fields missing,
                        or all discovery attempts fail
 
@@ -149,7 +149,8 @@ class OAuthDiscoveryService:
                 async with self.client_factory() as client:
                     response = await client.get(metadata_url, follow_redirects=False)
                     raise_for_oauth_redirect(
-                        response, "GET /.well-known/oauth-authorization-server"
+                        response, "GET /.well-known/oauth-authorization-server",
+                        preserve_value_error=True,
                     )
                     response.raise_for_status()
 

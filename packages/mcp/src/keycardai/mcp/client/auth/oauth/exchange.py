@@ -96,7 +96,7 @@ class OAuthTokenExchangeService:
             - token_type: Token type (usually "Bearer")
 
         Raises:
-            OAuthHttpError: If the token endpoint returns a 3xx
+            OAuthHttpError: If the token endpoint returns a 3xx. Also a ValueError.
             ValueError: If PKCE state not found, token endpoint missing,
                        or token exchange fails with another status
 
@@ -165,7 +165,7 @@ class OAuthTokenExchangeService:
             Token response dict
 
         Raises:
-            OAuthHttpError: If the token endpoint returns a 3xx
+            OAuthHttpError: If the token endpoint returns a 3xx. Also a ValueError.
             ValueError: If token exchange fails with another status
         """
         check_auth_server_url(token_endpoint, "token_endpoint")
@@ -190,7 +190,9 @@ class OAuthTokenExchangeService:
                 headers={"Content-Type": "application/x-www-form-urlencoded"}
             )
 
-            raise_for_oauth_redirect(response, "POST /token (authorization_code)")
+            raise_for_oauth_redirect(
+                response, "POST /token (authorization_code)", preserve_value_error=True
+            )
             if response.status_code != 200:
                 # Don't log full error response - may contain sensitive details
                 logger.error(f"Token exchange failed with status {response.status_code}")
