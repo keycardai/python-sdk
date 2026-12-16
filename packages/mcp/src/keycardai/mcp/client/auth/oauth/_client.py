@@ -9,6 +9,7 @@ from keycardai.oauth.exceptions import ConfigError
 
 
 def check_auth_server_url(url: str, name: str) -> str:
+    """Require HTTPS or HTTP on a loopback host for an OAuth server URL."""
     error = ConfigError(f"{name} must be an HTTPS URL or use HTTP on a loopback host")
     if not isinstance(url, str) or any(ord(char) < 32 for char in url):
         raise error

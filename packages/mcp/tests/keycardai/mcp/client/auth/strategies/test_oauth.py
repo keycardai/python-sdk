@@ -13,6 +13,7 @@ Phase 1 refactored OAuthStrategy to use service-based architecture.
 
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
+from urllib.parse import urlsplit
 
 import pytest
 from httpx import Response
@@ -21,6 +22,7 @@ from keycardai.mcp.client.auth.handlers import oauth_completion_handler
 from keycardai.mcp.client.auth.strategies.oauth import OAuthStrategy
 from keycardai.mcp.client.context import Context
 from keycardai.mcp.client.storage import InMemoryBackend, NamespacedStorage
+from keycardai.oauth.exceptions import ConfigError
 
 # Sentinel to explicitly signal "no callback URIs"
 _NO_CALLBACK_URIS = object()
@@ -324,6 +326,57 @@ class TestOAuthStrategyGetAuthMetadata:
             await strategy.oauth_storage.save_tokens({"access_token": token})
             metadata = await strategy.get_auth_metadata()
             assert metadata["headers"]["Authorization"] == f"Bearer {token}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("endpoint", "allowed"),
+    [
+        pytest.param("http://auth.example.com/authorize", False, id="row-12a-plaintext"),
+        pytest.param("http://localhost:8080/authorize", True, id="row-12b-loopback"),
+    ],
+)
+async def test_rows_12a_and_12b_authorization_endpoint(monkeypatch, endpoint, allowed):
+    _, _, storage = create_test_storage()
+    coordinator = MockCoordinator()
+    client_factory = MagicMock()
+    strategy = OAuthStrategy(
+        server_name="slack",
+        storage=storage,
+        context=create_test_context(coordinator),
+        coordinator=coordinator,
+        client_factory=client_factory,
+    )
+    resource = "https://api.example.com/mcp"
+    issuer = "https://auth.example.com"
+    monkeypatch.setattr(
+        strategy.discovery,
+        "discover_resource",
+        AsyncMock(return_value={"resource": resource}),
+    )
+    await strategy.oauth_storage.save_auth_server_metadata(
+        {
+            "issuer": issuer,
+            "authorization_endpoint": endpoint,
+            "token_endpoint": f"{issuer}/token",
+        }
+    )
+    await strategy.oauth_storage.save_client_registration(
+        {"client_id": "client", "redirect_uris": coordinator.redirect_uris}
+    )
+    challenge = Response(401)
+    if allowed:
+        assert await strategy.handle_challenge(challenge, resource)
+        assert len(coordinator.handle_redirect_calls) == 1
+        url = coordinator.handle_redirect_calls[0]["url"]
+        assert urlsplit(url)._replace(query="").geturl() == endpoint
+    else:
+        with pytest.raises(
+            ConfigError, match="authorization_endpoint must be an HTTPS URL"
+        ):
+            await strategy.handle_challenge(challenge, resource)
+        assert coordinator.handle_redirect_calls == []
+    client_factory.assert_not_called()
 
 
 class TestOAuthStrategyHandleChallenge:

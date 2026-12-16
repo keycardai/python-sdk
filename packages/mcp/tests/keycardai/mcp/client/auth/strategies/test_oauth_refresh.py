@@ -1,8 +1,11 @@
 """OAuthStrategy refreshes an expiring or rejected access token instead of forcing a sign-in."""
 
 import asyncio
+import json
 import time
+from functools import partial
 from typing import Any
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from httpx import Request, Response
@@ -11,7 +14,9 @@ from keycardai.mcp.client.auth.strategies import oauth as strategy_module
 from keycardai.mcp.client.auth.strategies.oauth import OAuthStrategy
 from keycardai.mcp.client.context import Context
 from keycardai.mcp.client.storage import InMemoryBackend, NamespacedStorage
-from keycardai.oauth import RefreshGrantError
+from keycardai.oauth import AsyncClient, RefreshGrantError
+from keycardai.oauth.exceptions import ConfigError
+from keycardai.oauth.http._wire import HttpResponse
 from keycardai.oauth.types.models import TokenResponse
 
 RESOURCE = "https://mcp.example.com/mcp"
@@ -102,6 +107,59 @@ def challenge() -> Response:
 
 def patch_refresh(monkeypatch: pytest.MonkeyPatch, fake: FakeRefresh) -> None:
     monkeypatch.setattr(strategy_module, "refresh_authorization", fake)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("url", "stored_issuer", "allowed"),
+    [
+        pytest.param("http://zone.example.com", False, False, id="row-12a-token-endpoint"),
+        pytest.param("http://[::1]:3000", False, True, id="row-12b-token-endpoint"),
+        pytest.param("http://zone.example.com", True, False, id="row-12-stored-issuer"),
+        pytest.param("http://127.0.0.1", True, True, id="row-12b-stored-issuer"),
+    ],
+)
+async def test_rows_12_and_12a_and_12b_refresh_urls(
+    monkeypatch, url, stored_issuer, allowed
+):
+    strategy, _ = make_strategy()
+    token_endpoint = f"{url}/token"
+    await strategy.oauth_storage.save_client_registration(REGISTRATION)
+    if stored_issuer:
+        await strategy.oauth_storage.save_tokens(expiring(issuer=url))
+    else:
+        await strategy.oauth_storage.save_tokens(expiring())
+        await strategy.oauth_storage.save_auth_server_metadata(
+            {**METADATA, "token_endpoint": token_endpoint}
+        )
+
+    def upstream(request, **kwargs):
+        data = (
+            {"issuer": url, "token_endpoint": token_endpoint}
+            if request.method == "GET"
+            else {"access_token": "new-access"}
+        )
+        return HttpResponse(
+            200, {"Content-Type": "application/json"}, json.dumps(data).encode()
+        )
+
+    transport = Mock(request_raw=AsyncMock(side_effect=upstream))
+    monkeypatch.setattr(
+        "keycardai.oauth.pkce.web.AsyncClient", partial(AsyncClient, transport=transport)
+    )
+    if allowed:
+        metadata = await strategy.get_auth_metadata()
+        assert metadata["headers"]["Authorization"] == "Bearer new-access"
+        requests = [call.args[0] for call in transport.request_raw.await_args_list]
+        expected = [("POST", token_endpoint)]
+        if stored_issuer:
+            expected.insert(0, ("GET", f"{url}/.well-known/oauth-authorization-server"))
+        assert [(request.method, request.url) for request in requests] == expected
+    else:
+        field = "issuer" if stored_issuer else "token_endpoint"
+        with pytest.raises(ConfigError, match=f"^{field} must be an HTTPS URL"):
+            await strategy.get_auth_metadata()
+        transport.request_raw.assert_not_awaited()
 
 
 @pytest.mark.asyncio

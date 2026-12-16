@@ -13,11 +13,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient
+from httpx import AsyncClient, MockTransport, Response
 
 from keycardai.mcp.client.auth.oauth.exchange import OAuthTokenExchangeService
 from keycardai.mcp.client.auth.storage_facades import OAuthStorage
 from keycardai.mcp.client.storage import InMemoryBackend, NamespacedStorage
+from keycardai.oauth.exceptions import ConfigError
 
 
 @pytest.fixture
@@ -67,6 +68,43 @@ async def stored_pkce_state(oauth_storage):
 
 
 # ===== Token Exchange Tests =====
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("endpoint", "allowed"),
+    [
+        pytest.param("http://auth.example.com/token", False, id="row-12a-plaintext"),
+        pytest.param("http://127.0.0.1/token", True, id="row-12b-loopback"),
+    ],
+)
+async def test_rows_12a_and_12b_exchange_token_endpoint(
+    oauth_storage, auth_server_metadata, client_info, stored_pkce_state, endpoint, allowed
+):
+    requests = []
+
+    def upstream(request):
+        requests.append((request.method, str(request.url)))
+        return Response(200, json={"access_token": "access"})
+
+    service = OAuthTokenExchangeService(
+        storage=oauth_storage,
+        client_factory=lambda: AsyncClient(transport=MockTransport(upstream)),
+    )
+    kwargs = {
+        "code": "auth_code",
+        "state": stored_pkce_state[0],
+        "auth_server_metadata": {**auth_server_metadata, "token_endpoint": endpoint},
+        "client_info": client_info,
+    }
+    if allowed:
+        result = await service.exchange_code_for_tokens(**kwargs)
+        assert result["access_token"] == "access"
+        assert requests == [("POST", endpoint)]
+    else:
+        with pytest.raises(ConfigError, match="token_endpoint must be an HTTPS URL"):
+            await service.exchange_code_for_tokens(**kwargs)
+        assert requests == []
 
 
 @pytest.mark.asyncio
@@ -379,4 +417,3 @@ async def test_exchange_uses_correct_content_type(
     # Verify Content-Type header
     call_args = mock_client.post.call_args
     assert call_args[1]["headers"]["Content-Type"] == "application/x-www-form-urlencoded"
-

@@ -5,6 +5,7 @@ import logging
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from httpx import AsyncClient, MockTransport, Response
 
 import keycardai.mcp.client.auth.handlers as handlers_module
 from keycardai.mcp.client.auth.handlers import (
@@ -15,6 +16,7 @@ from keycardai.mcp.client.auth.handlers import (
     register_completion_handler,
 )
 from keycardai.mcp.client.storage import InMemoryBackend, NamespacedStorage
+from keycardai.oauth.exceptions import ConfigError
 
 
 class TestCompletionHandlerRegistry:
@@ -188,7 +190,11 @@ def _token_client_factory():
     return client
 
 
-async def _seed_pkce_state(storage: NamespacedStorage, state: str) -> None:
+async def _seed_pkce_state(
+    storage: NamespacedStorage,
+    state: str,
+    token_endpoint: str = "https://auth.example.com/token",
+) -> None:
     """Store the PKCE state the completion handler expects."""
     await storage.set(
         f"_pkce_state:{state}",
@@ -196,10 +202,46 @@ async def _seed_pkce_state(storage: NamespacedStorage, state: str) -> None:
             "code_verifier": "verifier",
             "redirect_uri": "http://localhost:8080/callback",
             "client_id": "client_123",
-            "token_endpoint": "https://auth.example.com/token",
+            "token_endpoint": token_endpoint,
             "server_name": "test_server",
         },
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("endpoint", "allowed"),
+    [
+        pytest.param("http://auth.example.com/token", False, id="row-12a-plaintext"),
+        pytest.param("http://[::1]:3000/token", True, id="row-12b-loopback"),
+    ],
+)
+async def test_rows_12a_and_12b_completion_token_endpoint(endpoint, allowed):
+    storage = NamespacedStorage(InMemoryBackend(), "client:test_user:server:test:oauth")
+    coordinator = AsyncMock()
+    await _seed_pkce_state(storage, "state", token_endpoint=endpoint)
+    requests = []
+
+    def upstream(request):
+        requests.append((request.method, str(request.url)))
+        return Response(200, json={"access_token": "access"})
+
+    def client_factory():
+        return AsyncClient(transport=MockTransport(upstream))
+
+    params = {"code": "auth_code", "state": "state"}
+    if allowed:
+        result = await oauth_completion_handler(
+            coordinator, storage, params, client_factory=client_factory
+        )
+        assert result["success"] is True
+        assert requests == [("POST", endpoint)]
+    else:
+        with pytest.raises(ConfigError, match="token_endpoint must be an HTTPS URL"):
+            await oauth_completion_handler(
+                coordinator, storage, params, client_factory=client_factory
+            )
+        assert requests == []
 
 
 class TestOAuthCompletionCleanup:
@@ -704,4 +746,3 @@ class TestIsolatedRegistryPattern:
         # Coordinator should use the isolated registry
         # (indirectly via completion_router)
         assert coordinator.completion_router.handler_registry["test_oauth_completion"]
-
