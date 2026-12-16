@@ -13,7 +13,7 @@ from keycardai.mcp.client.auth.oauth import (
 )
 from keycardai.mcp.client.auth.storage_facades import OAuthStorage
 from keycardai.mcp.client.storage import InMemoryBackend, NamespacedStorage
-from keycardai.oauth.exceptions import OAuthHttpError
+from keycardai.oauth.exceptions import ConfigError, OAuthHttpError
 
 ISSUER = "https://auth.example.com"
 REDIRECT_TARGET = "https://other.example.com/redirected"
@@ -83,3 +83,46 @@ async def test_row_12c_authorization_server_redirect(operation, method, path, st
 
     assert exc.value.status_code == status
     assert requests == [(method, ISSUER + path)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("second_status", "expected_error"),
+    [
+        pytest.param(200, None, id="row-12c-healthy-fallback"),
+        pytest.param(307, OAuthHttpError, id="row-12c-all-redirects"),
+        pytest.param(None, ConfigError, id="row-12c-config-error-takes-precedence"),
+    ],
+)
+async def test_row_12c_discovery_tries_other_servers(second_status, expected_error):
+    second_issuer = "https://second.example.com" if second_status else "http://second.example.com"
+    path = "/.well-known/oauth-authorization-server"
+    metadata = {"issuer": second_issuer, "registration_endpoint": second_issuer + "/register"}
+    requests = []
+
+    def upstream(request):
+        requests.append(str(request.url))
+        if str(request.url) == second_issuer + path and second_status == 200:
+            return Response(200, json=metadata)
+        status = 302 if str(request.url) == ISSUER + path else second_status
+        return Response(status, headers={"Location": REDIRECT_TARGET})
+
+    storage = OAuthStorage(NamespacedStorage(InMemoryBackend(), "client:user:server:test:oauth"))
+    service = OAuthDiscoveryService(
+        storage,
+        client_factory=lambda: AsyncClient(
+            transport=MockTransport(upstream), follow_redirects=True
+        ),
+    )
+    candidates = {"authorization_servers": [ISSUER, second_issuer]}
+
+    if expected_error is None:
+        assert await service.discover_auth_server(candidates) == metadata
+        assert await storage.get_auth_server_metadata() == metadata
+    else:
+        with pytest.raises(expected_error) as exc:
+            await service.discover_auth_server(candidates)
+        if isinstance(exc.value, OAuthHttpError):
+            assert exc.value.status_code == second_status
+
+    assert requests == [ISSUER + path] + ([second_issuer + path] if second_status else [])

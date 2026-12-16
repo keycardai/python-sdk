@@ -114,7 +114,8 @@ class OAuthDiscoveryService:
             - etc.
 
         Raises:
-            OAuthHttpError: If the authorization server returns a 3xx
+            OAuthHttpError: If discovery fails with a 3xx and no candidate succeeds
+                            or has a configuration error
             ValueError: If no authorization servers found, required fields missing,
                        or all discovery attempts fail
 
@@ -138,6 +139,7 @@ class OAuthDiscoveryService:
             raise ValueError("No authorization servers in resource metadata")
 
         config_error = None
+        redirect_error = None
         for auth_server_url in auth_servers:
             try:
                 check_auth_server_url(auth_server_url, "issuer")
@@ -166,12 +168,14 @@ class OAuthDiscoveryService:
 
             except ConfigError as e:
                 config_error = e
-            except OAuthHttpError:
-                raise
+            except OAuthHttpError as e:
+                redirect_error = e
             except Exception as e:
                 logger.debug(f"Failed to discover {auth_server_url}: {e}")
                 continue
 
         if config_error is not None:
             raise config_error
+        if redirect_error is not None:
+            raise redirect_error
         raise ValueError("Failed to discover any authorization server")
