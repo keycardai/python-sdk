@@ -50,6 +50,7 @@ from .exceptions import (
     MissingAudienceWarning,
     OAuthServerError,
     VerifierConfigError,
+    _JWKSDiscoveryRedirectError,
 )
 
 
@@ -177,7 +178,7 @@ class TokenVerifier:
             str, MetadataRetryDelay[JWKSFetchError]
         ] = OrderedDict()
         self._discovered_jwks_uris: OrderedDict[
-            str, MetadataCache[str, OAuthServerError | OAuthHttpError]
+            str, MetadataCache[str, OAuthServerError]
         ] = OrderedDict()
         self._jwks_generation = 0
         self._discovery_cache_lock = threading.Lock()
@@ -252,9 +253,11 @@ class TokenVerifier:
                 discovered_uri = server_metadata.jwks_uri
             except Exception as e:
                 if isinstance(e, OAuthHttpError) and 300 <= e.status_code < 400:
-                    cache.store_failure(e, retryable=False)
-                    raise
-                error = JWKSDiscoveryError(discovery_issuer, zone_id, cause=e)
+                    error = _JWKSDiscoveryRedirectError(
+                        discovery_issuer, zone_id, cause=e
+                    )
+                else:
+                    error = JWKSDiscoveryError(discovery_issuer, zone_id, cause=e)
                 raise cache.store_failure(error, retryable=error.retryable, cause=e) from e
 
             if not discovered_uri:

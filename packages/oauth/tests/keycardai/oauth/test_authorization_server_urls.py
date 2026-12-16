@@ -18,12 +18,15 @@ from keycardai.oauth import (
     ConfigError,
 )
 from keycardai.oauth.exceptions import (
+    JWKSError,
+    JWKSFetchError,
     JWKSKeyNotFoundError,
     OAuthHttpError,
 )
 from keycardai.oauth.http._transports import HttpxAsyncTransport, HttpxTransport
 from keycardai.oauth.http._wire import HttpResponse
 from keycardai.oauth.pkce import begin_authorization
+from keycardai.oauth.server.exceptions import JWKSDiscoveryError
 from keycardai.oauth.server.verifier import TokenVerifier
 from keycardai.oauth.types.models import DeviceAuthorization
 from keycardai.oauth.utils.jwt import fetch_jwks
@@ -370,7 +373,9 @@ async def test_row_12c_verifier_discovery_preserves_http_error():
     with pytest.raises(OAuthHttpError) as exc_info:
         verifier._discover_jwks_uri()
 
+    assert isinstance(exc_info.value, JWKSDiscoveryError)
     assert exc_info.value.status_code == 302
+    assert exc_info.value.retryable is False
     assert seen == [HTTPS + DISCOVERY]
 
 
@@ -392,6 +397,11 @@ async def test_row_12c_jwks_does_not_follow_redirects(monkeypatch, redirect_body
     with pytest.raises(OAuthHttpError) as exc_info:
         await fetch_jwks(HTTPS + "/jwks")
 
+    assert isinstance(exc_info.value, JWKSError)
+    assert isinstance(exc_info.value, JWKSFetchError)
     assert exc_info.value.status_code == 302
+    assert exc_info.value.retryable is False
+    assert isinstance(exc_info.value.__cause__, OAuthHttpError)
+    assert exc_info.value.__cause__.status_code == 302
     assert seen == [HTTPS + "/jwks"]
     assert REDIRECT_TARGET not in seen

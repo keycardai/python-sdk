@@ -602,6 +602,24 @@ class JWKSKeyNotFoundError(JWKSError):
     """The requested key (`kid`) was not present in the fetched JWKS."""
 
 
+class _JWKSFetchRedirectError(OAuthHttpError, JWKSFetchError):
+    """A JWKS fetch failure caused by an HTTP redirect."""
+
+    status_code: int
+
+    def __init__(self, cause: OAuthHttpError):
+        JWKSFetchError.__init__(
+            self, f"JWKS endpoint returned status {cause.status_code}",
+            cause, status_code=cause.status_code,
+        )
+        self.headers = cause.headers
+        self.response_body = cause.response_body
+        self.operation = cause.operation
+        self.retriable = cause.retriable
+
+    __str__ = JWKSFetchError.__str__
+
+
 class InvalidTokenError(OAuthError):
     """A presented token failed verification or was rejected by a server.
 
