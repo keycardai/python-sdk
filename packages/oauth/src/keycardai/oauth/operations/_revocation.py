@@ -51,10 +51,12 @@ def parse_revocation_http_response(res: HttpResponse) -> None:
     also answers 200 for an unknown, expired, or already revoked token.
 
     Raises:
-        TokenRevocationError: An OAuth error body on a status other than
-            HTTP 200. It keeps the response's ``status_code``.
-        OAuthHttpError: A status other than HTTP 200 without an OAuth error body.
+        TokenRevocationError: An OAuth error body outside HTTP 200 and 3xx.
+            It keeps the response's ``status_code``.
+        OAuthHttpError: A 3xx regardless of the body, or another error status
+            without an OAuth error body.
     """
+    res.raise_for_redirect(REVOCATION_OPERATION)
     if res.status == 200:
         return
     try:

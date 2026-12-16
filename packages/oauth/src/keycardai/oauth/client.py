@@ -30,6 +30,7 @@ from .exceptions import (
     OAuthHttpError,
     ResponseBodyTooLargeError,
     TokenRevocationError,
+    _AuthorizationServerDiscoveryRedirectError,
     _is_transient_status,
 )
 from .http._context import build_http_context
@@ -489,6 +490,12 @@ def _resolve_discovery_issuer(args: dict[str, Any], default_issuer: str) -> str:
     return args.get("issuer", default_issuer)
 
 
+def _discovery_error(issuer: str, cause: Exception) -> AuthorizationServerDiscoveryError:
+    if isinstance(cause, OAuthHttpError) and 300 <= cause.status_code < 400:
+        return _AuthorizationServerDiscoveryRedirectError(issuer, cause=cause)
+    return AuthorizationServerDiscoveryError(issuer, cause=cause)
+
+
 def _cached_metadata_for_endpoint(
     cache: MetadataCache[AuthorizationServerMetadata, AuthorizationServerDiscoveryError],
     endpoint_name: str | None,
@@ -898,9 +905,7 @@ class AsyncClient:
         try:
             metadata = await self.discover_server_metadata()
         except Exception as e:
-            raise self._store_discovery_failure(
-                AuthorizationServerDiscoveryError(self.issuer, cause=e)
-            ) from e
+            raise self._store_discovery_failure(_discovery_error(self.issuer, e)) from e
         return self._store_discovered_metadata(metadata)
 
     def _store_discovery_failure(
@@ -2617,7 +2622,7 @@ class Client:
                     metadata = self.discover_server_metadata()
                 except Exception as e:
                     raise self._store_discovery_failure(
-                        AuthorizationServerDiscoveryError(self.issuer, cause=e)
+                        _discovery_error(self.issuer, e)
                     ) from e
                 self._store_discovered_metadata(metadata)
         return _check_required_token_endpoint(

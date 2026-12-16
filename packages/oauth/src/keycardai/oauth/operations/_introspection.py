@@ -60,6 +60,7 @@ def invalid_introspection_response(status: int, description: str) -> OAuthProtoc
 
 
 def parse_introspection_http_response(res: HttpResponse) -> TokenIntrospection:
+    res.raise_for_redirect(INTROSPECTION_OPERATION)
     try:
         data = json.loads(res.body)
     except (ValueError, RecursionError):

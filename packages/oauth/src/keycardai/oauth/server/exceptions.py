@@ -242,6 +242,21 @@ class JWKSDiscoveryError(OAuthServerError):
         return None
 
 
+class _JWKSDiscoveryRedirectError(OAuthHttpError, JWKSDiscoveryError):
+    """A JWKS discovery failure caused by an HTTP redirect."""
+
+    status_code: int
+
+    def __init__(self, issuer: str, zone_id: str | None, *, cause: OAuthHttpError):
+        JWKSDiscoveryError.__init__(self, issuer, zone_id, cause=cause)
+        self.headers = cause.headers
+        self.response_body = cause.response_body
+        self.operation = cause.operation
+        self.retriable = cause.retriable
+
+    __str__ = JWKSDiscoveryError.__str__
+
+
 class JWKSUriValidationError(OAuthServerError, ConfigError):
     """The JWKS URI is not a permitted URL.
 

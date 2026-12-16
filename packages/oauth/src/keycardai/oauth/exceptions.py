@@ -57,7 +57,7 @@ class OAuthError(Exception):
 class OAuthHttpError(OAuthError):
     """HTTP-level errors with retry guidance.
 
-    Raised for HTTP status codes indicating server or client errors.
+    Raised for HTTP status codes indicating redirects, server or client errors.
     Includes deterministic retriability classification.
 
     The ``retriable`` attribute is legacy; prefer the ``retryable``
@@ -341,6 +341,23 @@ class AuthorizationServerDiscoveryError(OAuthError):
         return None
 
 
+class _AuthorizationServerDiscoveryRedirectError(
+    OAuthHttpError, AuthorizationServerDiscoveryError
+):
+    """An authorization-server discovery failure caused by an HTTP redirect."""
+
+    status_code: int
+
+    def __init__(self, issuer: str, *, cause: OAuthHttpError):
+        AuthorizationServerDiscoveryError.__init__(self, issuer, cause=cause)
+        self.headers = cause.headers
+        self.response_body = cause.response_body
+        self.operation = cause.operation
+        self.retriable = cause.retriable
+
+    __str__ = AuthorizationServerDiscoveryError.__str__
+
+
 CredentialPlacementReason = Literal[
     "unsupported_token_type",
     "invalid_method",
@@ -600,6 +617,24 @@ class JWKSFetchError(JWKSError):
 
 class JWKSKeyNotFoundError(JWKSError):
     """The requested key (`kid`) was not present in the fetched JWKS."""
+
+
+class _JWKSFetchRedirectError(OAuthHttpError, JWKSFetchError):
+    """A JWKS fetch failure caused by an HTTP redirect."""
+
+    status_code: int
+
+    def __init__(self, cause: OAuthHttpError):
+        JWKSFetchError.__init__(
+            self, f"JWKS endpoint returned status {cause.status_code}",
+            cause, status_code=cause.status_code,
+        )
+        self.headers = cause.headers
+        self.response_body = cause.response_body
+        self.operation = cause.operation
+        self.retriable = cause.retriable
+
+    __str__ = JWKSFetchError.__str__
 
 
 class InvalidTokenError(OAuthError):

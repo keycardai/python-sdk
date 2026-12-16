@@ -29,6 +29,7 @@ from keycardai.oauth.exceptions import (
     InvalidTokenError,
     JWKSFetchError,
     JWKSKeyNotFoundError,
+    OAuthHttpError,
 )
 from keycardai.oauth.types.models import ClientConfig
 from keycardai.oauth.utils.jwt import (
@@ -49,6 +50,7 @@ from .exceptions import (
     MissingAudienceWarning,
     OAuthServerError,
     VerifierConfigError,
+    _JWKSDiscoveryRedirectError,
 )
 
 
@@ -250,7 +252,12 @@ class TokenVerifier:
                 server_metadata = client.discover_server_metadata()
                 discovered_uri = server_metadata.jwks_uri
             except Exception as e:
-                error = JWKSDiscoveryError(discovery_issuer, zone_id, cause=e)
+                if isinstance(e, OAuthHttpError) and 300 <= e.status_code < 400:
+                    error = _JWKSDiscoveryRedirectError(
+                        discovery_issuer, zone_id, cause=e
+                    )
+                else:
+                    error = JWKSDiscoveryError(discovery_issuer, zone_id, cause=e)
                 raise cache.store_failure(error, retryable=error.retryable, cause=e) from e
 
             if not discovered_uri:
