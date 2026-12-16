@@ -1,3 +1,6 @@
+## 0.52.4-keycardai-oauth (2026-12-16)
+- fix(keycardai-oauth): raise typed HTTP errors for redirects (SDK-260) (#635)
+
 ## 0.52.3-keycardai-oauth (2026-12-16)
 - fix(keycardai-oauth): do not follow authorization server redirects (SDK-260) (#629)
 - test(keycardai-oauth): cover an empty Basic user_id in row 43 (SDK-231) (#624)
