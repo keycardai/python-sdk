@@ -174,6 +174,13 @@ class OAuthProtocolError(OAuthError):
         return self.error not in PERMANENT_ERROR_CODES
 
 
+def is_insufficient_authorization(error: OAuthProtocolError) -> bool:
+    """Report whether the server denied authorization without a transient status."""
+    return error.error == "insufficient_authorization" and not _is_transient_status(
+        error.status_code
+    )
+
+
 class ResponseBodyTooLargeError(OAuthProtocolError):
     """The decoded response body exceeded the 1 MiB transport limit.
 

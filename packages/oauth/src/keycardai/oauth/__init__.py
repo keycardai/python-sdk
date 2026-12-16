@@ -76,6 +76,7 @@ from .exceptions import (
     StateMismatchError,
     TokenExchangeError,
     TokenRevocationError,
+    is_insufficient_authorization,
 )
 from .http.auth import AuthStrategy, BasicAuth, BearerAuth, MultiZoneBasicAuth, NoneAuth
 from .operations._authorize import build_authorize_url
@@ -139,6 +140,7 @@ __all__ = [
     "JWKSKeyNotFoundError",
     "InvalidTokenError",
     "PERMANENT_ERROR_CODES",
+    "is_insufficient_authorization",
     # === Data Models ===
     "TokenResponse",
     "TokenIntrospection",
