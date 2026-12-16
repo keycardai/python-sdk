@@ -36,6 +36,8 @@ from keycardai.oauth.server._access_client import _Plan
 from keycardai.oauth.server.exceptions import ResourceAccessError
 from keycardai.oauth.server.token_exchange import exchange_tokens_for_resources
 
+from ..auth_headers import basic_auth
+
 API = "https://api.example"
 KEY = "s3cr3t-key"
 
@@ -888,7 +890,7 @@ def test_caller_auth_is_applied_once_like_httpx(send):
     )
     assert len(server.sent) == 2
     assert header_values(server, "authorization", 0) == [
-        "Basic Y2FsbGVyOmNhbGxlci1wYXNzd29yZA=="
+        basic_auth("caller", "caller-password")
     ]
     assert header_values(server, "authorization", 1) == []
 

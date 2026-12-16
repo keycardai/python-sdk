@@ -43,6 +43,8 @@ from keycardai.oauth.types.models import (
 )
 from keycardai.oauth.types.oauth import GrantType, ResponseType, TokenEndpointAuthMethod
 
+from .auth_headers import basic_auth
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("client_type", [Client, AsyncClient])
@@ -140,7 +142,7 @@ class TestGrantCredential:
         )
 
         wire = client.transport.request_raw.call_args.args[0]
-        assert wire.headers["Authorization"] == "Basic YXBwOnNlY3JldA=="
+        assert wire.headers["Authorization"] == basic_auth("app", "secret")
         assert "client_assertion" not in parse_qs(wire.body.decode())
 
     async def test_impersonate_prepares_configured_assertion(self, client_type):
@@ -381,7 +383,7 @@ class TestExchangeCredential:
         await self.exchange(client)
 
         headers, form = self.post(client)
-        assert headers["Authorization"] == "Basic Y2xpZW50OnNlY3JldA=="
+        assert headers["Authorization"] == basic_auth("client", "secret")
         assert "client_id" not in form
         assert "client_assertion" not in form
 
