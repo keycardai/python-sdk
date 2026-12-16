@@ -1,3 +1,6 @@
+## 0.52.2-keycardai-oauth (2026-12-16)
+- fix(keycardai-oauth): require HTTPS for authorization server URLs (#621)
+
 ## 0.52.1-keycardai-oauth (2026-12-16)
 - fix(keycardai-oauth): strip Authorization on unmatched redirects (SDK-224) (#622)
 
