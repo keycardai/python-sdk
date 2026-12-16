@@ -73,7 +73,7 @@ def parse_discovery_http_response(
         OAuthProtocolError: If invalid response format or issuer mismatch
     """
     # TODO: Handle errors more granularly
-    if res.status >= 400:
+    if not 200 <= res.status < 300:
         response_body = res.body[:512].decode("utf-8", "ignore")
         raise OAuthHttpError(
             status_code=res.status,
