@@ -17,12 +17,19 @@ _LOOPBACK_V6 = ipaddress.ip_address("::1")
 
 def check_endpoint(issuer: str, name: str, url: str | None) -> str:
     """Require HTTPS or HTTP on a loopback host for an authorization server URL."""
-    if url is None or url == "":
-        raise ConfigError(f"Authorization server {issuer} does not advertise a {name}")
-    invalid_url = ConfigError(
-        f"Authorization server {issuer} has a {name} that is not an HTTPS URL "
-        f"or an HTTP URL on a loopback host: {url!r}"
-    )
+    article = "an" if name.startswith(("a", "e", "i", "o", "u")) else "a"
+    requirement = "an HTTPS URL or an HTTP URL on a loopback host"
+    if name in {"issuer", "metadata issuer"}:
+        invalid_url = ConfigError(f"The {name} must be {requirement}: {url!r}")
+    else:
+        if url is None or url == "":
+            raise ConfigError(
+                f"Authorization server {issuer} does not advertise {article} {name}"
+            )
+        invalid_url = ConfigError(
+            f"Authorization server {issuer} has {article} {name} "
+            f"that is not {requirement}: {url!r}"
+        )
     if not isinstance(url, str) or any(ord(char) < 32 for char in url):
         raise invalid_url
     try:

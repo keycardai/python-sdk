@@ -149,7 +149,7 @@ def operation(request):
 async def test_row_12_operations_reject_plaintext_issuer(operation):
     run, _ = operation
     wire = Wire(PLAINTEXT)
-    with pytest.raises(ConfigError, match="issuer.*HTTPS"):
+    with pytest.raises(ConfigError, match="^The issuer must be an HTTPS URL"):
         await run(PLAINTEXT, wire)
     assert wire.requests == []
 
@@ -160,7 +160,7 @@ async def test_row_12_userinfo_rejects_plaintext_issuer_in_supplied_metadata():
         issuer=PLAINTEXT, userinfo_endpoint=HTTPS + "/userinfo"
     )
     client = Client(HTTPS, transport=wire)
-    with pytest.raises(ConfigError, match="metadata issuer.*HTTPS"):
+    with pytest.raises(ConfigError, match="^The metadata issuer must be an HTTPS URL"):
         client.userinfo("token", metadata=metadata)
     assert wire.requests == []
 
