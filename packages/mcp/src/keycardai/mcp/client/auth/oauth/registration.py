@@ -9,7 +9,11 @@ from keycardai.oauth.types.models import OAuthClientMetadata
 
 from ...logging_config import get_logger
 from ..storage_facades import OAuthStorage
-from ._client import check_auth_server_url, default_client_factory
+from ._client import (
+    check_auth_server_url,
+    default_client_factory,
+    raise_for_oauth_redirect,
+)
 
 logger = get_logger(__name__)
 
@@ -67,7 +71,8 @@ class OAuthClientRegistrationService:
 
         Raises:
             ValueError: If registration endpoint not found
-            httpx.HTTPStatusError: If registration request fails
+            OAuthHttpError: If the registration endpoint returns a 3xx
+            httpx.HTTPStatusError: If the endpoint returns another error status
 
         Example:
             >>> service = OAuthClientRegistrationService(storage, "My App")
@@ -113,7 +118,8 @@ class OAuthClientRegistrationService:
 
         Raises:
             ValueError: If registration endpoint is missing
-            httpx.HTTPStatusError: If registration request fails
+            OAuthHttpError: If the registration endpoint returns a 3xx
+            httpx.HTTPStatusError: If the endpoint returns another error status
         """
         registration_endpoint = auth_server_metadata.get("registration_endpoint")
         if not registration_endpoint:
@@ -139,6 +145,7 @@ class OAuthClientRegistrationService:
                 json=client_metadata.model_dump(mode="json"),
                 headers={"Content-Type": "application/json"}
             )
+            raise_for_oauth_redirect(response, "POST /register")
             response.raise_for_status()
 
             data = response.json()

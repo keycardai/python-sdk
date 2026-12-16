@@ -8,7 +8,11 @@ from httpx import AsyncClient
 
 from ...logging_config import get_logger
 from ..storage_facades import OAuthStorage
-from ._client import check_auth_server_url, default_client_factory
+from ._client import (
+    check_auth_server_url,
+    default_client_factory,
+    raise_for_oauth_redirect,
+)
 
 logger = get_logger(__name__)
 
@@ -92,8 +96,9 @@ class OAuthTokenExchangeService:
             - token_type: Token type (usually "Bearer")
 
         Raises:
+            OAuthHttpError: If the token endpoint returns a 3xx
             ValueError: If PKCE state not found, token endpoint missing,
-                       or token exchange fails
+                       or token exchange fails with another status
 
         Example:
             >>> service = OAuthTokenExchangeService(storage)
@@ -160,7 +165,8 @@ class OAuthTokenExchangeService:
             Token response dict
 
         Raises:
-            ValueError: If token exchange fails
+            OAuthHttpError: If the token endpoint returns a 3xx
+            ValueError: If token exchange fails with another status
         """
         check_auth_server_url(token_endpoint, "token_endpoint")
         token_params = {
@@ -184,6 +190,7 @@ class OAuthTokenExchangeService:
                 headers={"Content-Type": "application/x-www-form-urlencoded"}
             )
 
+            raise_for_oauth_redirect(response, "POST /token (authorization_code)")
             if response.status_code != 200:
                 # Don't log full error response - may contain sensitive details
                 logger.error(f"Token exchange failed with status {response.status_code}")
