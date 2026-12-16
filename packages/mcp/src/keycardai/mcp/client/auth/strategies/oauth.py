@@ -11,6 +11,7 @@ from httpx import AsyncClient, Response
 from httpx2 import Response as Httpx2Response
 
 from keycardai.oauth import RefreshGrantError
+from keycardai.oauth.exceptions import ConfigError
 from keycardai.oauth.pkce import refresh_authorization
 from keycardai.oauth.types.models import AuthorizationServerMetadata
 
@@ -23,6 +24,7 @@ from ..oauth import (
     OAuthTokenExchangeService,
     default_client_factory,
 )
+from ..oauth._client import check_auth_server_url
 from ..oauth.exchange import stamp_tokens
 from ..storage_facades import OAuthStorage
 
@@ -279,11 +281,14 @@ class OAuthStrategy:
             resource = resource_url or current.get("resource")
             refresh_kwargs: dict[str, Any] = {}
             if metadata and metadata.get("token_endpoint"):
+                if "issuer" in metadata:
+                    check_auth_server_url(metadata["issuer"], "issuer")
+                check_auth_server_url(metadata["token_endpoint"], "token_endpoint")
                 refresh_kwargs["metadata"] = AuthorizationServerMetadata(
                     **{key: value for key, value in metadata.items() if key in _METADATA_FIELDS}
                 )
             elif issuer:
-                refresh_kwargs["issuer"] = issuer
+                refresh_kwargs["issuer"] = check_auth_server_url(issuer, "issuer")
             else:
                 raise ValueError("No authorization server metadata or issuer stored for the refresh")
             if registration.get("client_secret"):
@@ -438,6 +443,8 @@ class OAuthStrategy:
             logger.info(f"[{self.server_name}] OAuth flow initiated successfully")
             return True
 
+        except ConfigError:
+            raise
         except Exception as e:
             logger.error(f"[{self.server_name}] OAuth challenge handling failed: {e}", exc_info=True)
             return False

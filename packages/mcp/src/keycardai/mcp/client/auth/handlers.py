@@ -9,6 +9,7 @@ from httpx import AsyncClient
 
 from ..logging_config import get_logger
 from ..storage import NamespacedStorage
+from .oauth._client import check_auth_server_url
 from .storage_facades import AuthStateStorage
 
 if TYPE_CHECKING:
@@ -546,6 +547,8 @@ async def oauth_completion_handler(
     if not pkce_state:
         raise ValueError("PKCE state not found or expired")
 
+    token_endpoint = check_auth_server_url(pkce_state["token_endpoint"], "token_endpoint")
+
     # Resolve client factory with priority:
     # 1. Explicitly passed factory
     # 2. Registry factory (handler-specific or default)
@@ -570,7 +573,8 @@ async def oauth_completion_handler(
             token_data["resource"] = pkce_state["resource_url"]
 
         response = await client.post(
-            pkce_state["token_endpoint"],
+            token_endpoint,
+            follow_redirects=False,
             data=token_data,
             headers={"Content-Type": "application/x-www-form-urlencoded"}
         )
@@ -646,4 +650,3 @@ async def _cleanup_oauth_completion_state(
         logger.debug(f"Cleaned up OAuth completion state for {server_name}")
     except Exception as e:
         logger.warning(f"Failed to clear pending auth for {server_name}: {e}")
-

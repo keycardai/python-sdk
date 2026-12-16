@@ -8,7 +8,7 @@ from httpx import AsyncClient
 
 from ...logging_config import get_logger
 from ..storage_facades import OAuthStorage
-from ._client import default_client_factory
+from ._client import check_auth_server_url, default_client_factory
 
 logger = get_logger(__name__)
 
@@ -117,6 +117,8 @@ class OAuthTokenExchangeService:
 
         logger.debug(f"Retrieved PKCE state for exchange (state: {state[:8]}...)")
 
+        if "issuer" in auth_server_metadata:
+            check_auth_server_url(auth_server_metadata["issuer"], "issuer")
         token_endpoint = auth_server_metadata["token_endpoint"]
         tokens = await self._perform_token_exchange(
             token_endpoint=token_endpoint,
@@ -160,6 +162,7 @@ class OAuthTokenExchangeService:
         Raises:
             ValueError: If token exchange fails
         """
+        check_auth_server_url(token_endpoint, "token_endpoint")
         token_params = {
             "grant_type": "authorization_code",
             "code": code,
@@ -176,6 +179,7 @@ class OAuthTokenExchangeService:
         async with self.client_factory() as client:
             response = await client.post(
                 token_endpoint,
+                follow_redirects=False,
                 data=token_params,
                 headers={"Content-Type": "application/x-www-form-urlencoded"}
             )
@@ -186,4 +190,3 @@ class OAuthTokenExchangeService:
                 raise ValueError(f"Token exchange failed with status {response.status_code}")
 
             return response.json()
-

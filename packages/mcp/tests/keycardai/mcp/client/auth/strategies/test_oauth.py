@@ -149,7 +149,7 @@ def create_mock_http_client(
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=None)
 
-        async def mock_get(url):
+        async def mock_get(url, *, follow_redirects=False):
             # Try exact match first
             if url in get_responses:
                 response = get_responses[url]

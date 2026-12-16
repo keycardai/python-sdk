@@ -15,6 +15,7 @@ from httpx import AsyncClient, Response
 from keycardai.mcp.client.auth.oauth.discovery import OAuthDiscoveryService
 from keycardai.mcp.client.auth.storage_facades import OAuthStorage
 from keycardai.mcp.client.storage import InMemoryBackend, NamespacedStorage
+from keycardai.oauth.exceptions import ConfigError
 
 
 @pytest.fixture
@@ -47,6 +48,33 @@ def create_discovery_service(oauth_storage, client_factory=None):
 
 
 # ===== Resource Discovery Tests =====
+
+
+@pytest.mark.asyncio
+async def test_row_12_plaintext_issuer_sends_no_request(oauth_storage):
+    factory = MagicMock()
+    service = create_discovery_service(oauth_storage, factory)
+    with pytest.raises(ConfigError, match="issuer.*HTTPS"):
+        await service.discover_auth_server(
+            {"authorization_servers": ["http://auth.example.com"]}
+        )
+    factory.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("issuer", ["http://localhost:8080", "http://[::1]:3000"])
+async def test_row_12b_loopback_discovery(oauth_storage, issuer):
+    metadata = {"issuer": issuer, "registration_endpoint": f"{issuer}/register"}
+    mock_client = MagicMock(spec=AsyncClient)
+    mock_client.__aenter__.return_value = mock_client
+    mock_client.get.return_value = Response(
+        200, json=metadata, request=MagicMock()
+    )
+    service = create_discovery_service(oauth_storage, lambda: mock_client)
+    assert await service.discover_auth_server({"authorization_servers": [issuer]}) == metadata
+    mock_client.get.assert_awaited_once_with(
+        f"{issuer}/.well-known/oauth-authorization-server", follow_redirects=False
+    )
 
 
 @pytest.mark.asyncio
@@ -256,7 +284,7 @@ async def test_discover_auth_server_tries_multiple_servers(oauth_storage):
 
     call_count = 0
 
-    async def mock_get(url):
+    async def mock_get(url, *, follow_redirects=False):
         nonlocal call_count
         call_count += 1
         if "auth1" in url:
@@ -332,4 +360,3 @@ async def test_discover_auth_server_all_servers_fail(oauth_storage):
     # Discovery should fail
     with pytest.raises(ValueError, match="Failed to discover any authorization server"):
         await service.discover_auth_server(resource_metadata)
-

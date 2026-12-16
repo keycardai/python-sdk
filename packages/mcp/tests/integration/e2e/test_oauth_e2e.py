@@ -78,7 +78,7 @@ class TestOAuthE2EFlow:
         # Configure mock to return different responses based on URL
         call_log = {"get": [], "post": []}
 
-        async def mock_get(url):
+        async def mock_get(url, *, follow_redirects=False):
             call_log["get"].append(url)
             if ".well-known/oauth-authorization-server" in url:
                 return auth_server_response
