@@ -1,4 +1,4 @@
-"""Unit rows from specs/oauth-client/token-introspection.md (version 1)."""
+"""Unit rows from specs/oauth-client/token-introspection.md."""
 
 import base64
 import json
@@ -262,7 +262,7 @@ async def test_row_5_no_introspection_endpoint_is_config_error(introspection, su
 
 
 @pytest.mark.parametrize("supplied", [False, True])
-async def test_plaintext_endpoint_is_rejected_before_post(introspection, supplied):
+async def test_row_5a_non_loopback_http_endpoint_is_rejected(introspection, supplied):
     endpoint = "http://zone.example.com/oauth/2/introspect"
     metadata = AuthorizationServerMetadata(issuer=ISSUER, introspection_endpoint=endpoint)
     introspect, requests, _ = introspection(
@@ -275,6 +275,28 @@ async def test_plaintext_endpoint_is_rejected_before_post(introspection, supplie
         )
 
     assert [request.url for request in requests] == ([] if supplied else [DISCOVERY_URL])
+
+
+async def test_row_5a_non_loopback_http_issuer_is_rejected(introspection):
+    introspect, requests, _ = introspection(issuer="http://zone.example.com")
+    with pytest.raises(ConfigError, match="issuer.*HTTPS"):
+        await introspect("token", credential=CREDENTIAL)
+    assert requests == []
+
+
+@pytest.mark.parametrize("issuer", ["http://localhost", "http://127.0.0.1"])
+async def test_row_5b_loopback_http_introspection(introspection, issuer):
+    endpoint = f"{issuer}/introspect"
+    introspect, requests, _ = introspection(
+        response({"issuer": issuer, "introspection_endpoint": endpoint}),
+        response({"active": True}),
+        issuer=issuer,
+    )
+    assert (await introspect("token", credential=CREDENTIAL)).active
+    assert [request.url for request in requests] == [
+        f"{issuer}/.well-known/oauth-authorization-server",
+        endpoint,
+    ]
 
 
 @pytest.mark.parametrize(

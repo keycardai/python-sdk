@@ -9,6 +9,7 @@ objects, we create a more maintainable and scalable API.
 from dataclasses import dataclass, field
 from typing import Generic, TypeVar
 
+from .._origin import check_endpoint
 from .auth import AuthStrategy
 from .transport import AsyncHTTPTransport, HTTPTransport
 
@@ -91,6 +92,10 @@ def build_http_context(
             additional_headers={"X-Request-ID": "req-456"}
         )
     """
+    if issuer is not None:
+        check_endpoint(issuer, "issuer", issuer)
+    check_endpoint(issuer or endpoint, "endpoint", endpoint)
+
     # Build headers in order of precedence
     headers = {"User-Agent": user_agent}
 

@@ -317,6 +317,21 @@ async def test_row_6b_http_endpoint_is_rejected_before_post(supplied):
     assert [r.url for r in transport.requests] == ([] if supplied else [DISCOVERY_URL])
 
 
+@pytest.mark.parametrize("issuer", ["http://localhost", "http://127.0.0.1"])
+async def test_row_6c_loopback_http_revocation(issuer):
+    endpoint = f"{issuer}/revoke"
+    transport = FakeTransport(
+        respond(200, {"issuer": issuer, "revocation_endpoint": endpoint}),
+        respond(200),
+    )
+    client = AsyncClient(issuer, transport=transport)
+    await client.revoke_token("rt", client_id="public-app")
+    assert [request.url for request in transport.requests] == [
+        f"{issuer}/.well-known/oauth-authorization-server",
+        endpoint,
+    ]
+
+
 async def test_row_6_missing_endpoint_in_metadata_is_config_error_without_request():
     transport = FakeTransport()
 

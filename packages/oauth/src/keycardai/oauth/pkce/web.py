@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import httpx
 from pydantic import BaseModel, Field
 
+from .._origin import check_endpoint
 from ..client import AsyncClient, _stateless_grant_call
 from ..client_auth import ClientAuthenticator, require_client_authenticator
 from ..exceptions import (
@@ -538,3 +539,5 @@ def _validate_entry_mode(
             "Provide exactly one of 'issuer', 'www_authenticate_header', "
             "or 'metadata'"
         )
+    if metadata is not None:
+        check_endpoint(metadata.issuer, "issuer", metadata.issuer)

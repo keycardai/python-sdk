@@ -1,0 +1,256 @@
+"""Unit rows 12, 12a and 12b from specs/base.md."""
+
+import inspect
+import json
+from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
+from urllib.parse import urlsplit
+
+import pytest
+
+from keycardai.oauth import (
+    AsyncClient,
+    AuthorizationServerMetadata,
+    BasicAuth,
+    Client,
+    ClientConfig,
+    ConfigError,
+)
+from keycardai.oauth.exceptions import JWKSKeyNotFoundError
+from keycardai.oauth.http._wire import HttpResponse
+from keycardai.oauth.pkce import begin_authorization
+from keycardai.oauth.server.verifier import TokenVerifier
+from keycardai.oauth.types.models import DeviceAuthorization
+from keycardai.oauth.utils.jwt import fetch_jwks
+
+pytestmark = pytest.mark.asyncio
+HTTPS = "https://zone.example.com"
+PLAINTEXT = "http://zone.example.com"
+LOOPBACK = ["http://localhost:8080", "http://127.0.0.1", "http://[::1]:3000"]
+DISCOVERY = "/.well-known/oauth-authorization-server"
+ENDPOINTS = {
+    "token_endpoint": "/token",
+    "registration_endpoint": "/register",
+    "userinfo_endpoint": "/userinfo",
+    "introspection_endpoint": "/introspect",
+    "revocation_endpoint": "/revoke",
+    "device_authorization_endpoint": "/device",
+    "authorization_endpoint": "/authorize",
+    "jwks_uri": "/jwks",
+}
+REDIRECT = "http://localhost:8123/callback"
+
+
+def device_grant(issuer):
+    return {
+        "device_code": "device-code",
+        "user_code": "user-code",
+        "verification_uri": f"{issuer}/verify",
+        "expires_in": 900,
+    }
+
+
+class Wire:
+    def __init__(self, issuer, bad_endpoint=None):
+        self.requests = []
+        self.metadata = {
+            "issuer": issuer,
+            **{
+                name: (PLAINTEXT if name == bad_endpoint else issuer) + path
+                for name, path in ENDPOINTS.items()
+            },
+        }
+        self.responses = {
+            DISCOVERY: self.metadata,
+            "/token": {"access_token": "token", "token_type": "Bearer"},
+            "/register": {"client_id": "client"},
+            "/userinfo": {"sub": "user"},
+            "/introspect": {"active": True},
+            "/device": device_grant(issuer),
+            "/revoke": {},
+        }
+
+    def request_raw(self, req, *, timeout=None):
+        self.requests.append(req.url)
+        status = 201 if urlsplit(req.url).path == "/register" else 200
+        return HttpResponse(
+            status=status,
+            headers={},
+            body=json.dumps(self.responses[urlsplit(req.url).path]).encode(),
+        )
+
+
+class AsyncWire:
+    def __init__(self, wire):
+        self.wire = wire
+
+    async def request_raw(self, req, *, timeout=None):
+        return self.wire.request_raw(req, timeout=timeout)
+
+
+OPERATIONS = [
+    ("discover_server_metadata", None, {}),
+    ("exchange_token", "token_endpoint", {"subject_token": "subject"}),
+    ("impersonate", "token_endpoint", {"user_identifier": "user", "resource": HTTPS}),
+    ("client_credentials_grant", "token_endpoint", {}),
+    ("refresh_token_grant", "token_endpoint", {"refresh_token": "refresh"}),
+    (
+        "exchange_authorization_code",
+        "token_endpoint",
+        {"code": "code", "redirect_uri": REDIRECT, "code_verifier": "verifier"},
+    ),
+    ("register_client", "registration_endpoint", {"client_name": "client"}),
+    ("userinfo", "userinfo_endpoint", {"access_token": "token"}),
+    ("introspect_token", "introspection_endpoint", {"token": "token"}),
+    ("revoke_token", "revocation_endpoint", {"token": "token", "client_id": "client"}),
+    (
+        "request_device_authorization",
+        "device_authorization_endpoint",
+        {"client_id": "client"},
+    ),
+    ("poll_device_token", "token_endpoint", {"client_id": "client"}),
+]
+ASYNC_ONLY = {"revoke_token", "request_device_authorization", "poll_device_token"}
+
+
+@pytest.fixture(
+    params=[
+        pytest.param((cls, name, endpoint, kwargs), id=f"{cls.__name__}-{name}")
+        for name, endpoint, kwargs in OPERATIONS
+        for cls in ([AsyncClient] if name in ASYNC_ONLY else [Client, AsyncClient])
+    ]
+)
+def operation(request):
+    cls, name, endpoint, kwargs = request.param
+
+    async def run(issuer, wire):
+        client = cls(
+            issuer,
+            auth=BasicAuth("client", "secret"),
+            transport=wire if cls is Client else AsyncWire(wire),
+            config=ClientConfig(auto_register_client=False),
+        )
+        if name == "userinfo":
+            result = client.userinfo("token")
+        elif name == "poll_device_token":
+            grant = DeviceAuthorization(
+                **device_grant(issuer),
+                expires_at=datetime.now(UTC) + timedelta(minutes=5),
+            )
+            result = getattr(client, name)(grant, **kwargs)
+        else:
+            result = getattr(client, name)(**kwargs)
+        if inspect.isawaitable(result):
+            await result
+
+    return run, endpoint
+
+
+async def test_row_12_operations_reject_plaintext_issuer(operation):
+    run, _ = operation
+    wire = Wire(PLAINTEXT)
+    with pytest.raises(ConfigError, match="issuer.*HTTPS"):
+        await run(PLAINTEXT, wire)
+    assert wire.requests == []
+
+
+async def test_row_12_userinfo_rejects_plaintext_issuer_in_supplied_metadata():
+    wire = Wire(HTTPS)
+    metadata = AuthorizationServerMetadata(
+        issuer=PLAINTEXT, userinfo_endpoint=HTTPS + "/userinfo"
+    )
+    client = Client(HTTPS, transport=wire)
+    with pytest.raises(ConfigError, match="metadata issuer.*HTTPS"):
+        client.userinfo("token", metadata=metadata)
+    assert wire.requests == []
+
+
+async def test_row_12a_operations_reject_plaintext_endpoint(operation):
+    run, endpoint = operation
+    if endpoint is None:
+        pytest.skip("Discovery uses the issuer, not an advertised endpoint")
+    wire = Wire(HTTPS, bad_endpoint=endpoint)
+    with pytest.raises(ConfigError, match="endpoint.*HTTPS"):
+        await run(HTTPS, wire)
+    assert wire.requests == [HTTPS + DISCOVERY]
+
+
+@pytest.mark.parametrize("issuer", LOOPBACK)
+async def test_row_12b_operations_send_loopback_requests(operation, issuer):
+    run, endpoint = operation
+    wire = Wire(issuer)
+    await run(issuer, wire)
+    expected = [issuer + DISCOVERY]
+    if endpoint is not None:
+        expected.append(issuer + ENDPOINTS[endpoint])
+    assert wire.requests == expected
+
+
+@pytest.mark.parametrize(
+    ("issuer", "bad_endpoint"),
+    [
+        pytest.param(PLAINTEXT, None, id="row-12-issuer"),
+        pytest.param(HTTPS, "authorization_endpoint", id="row-12a-endpoint"),
+    ],
+)
+async def test_rows_12_and_12a_web_authorization(issuer, bad_endpoint):
+    wire = Wire(issuer, bad_endpoint=bad_endpoint)
+    with pytest.raises(ConfigError):
+        await begin_authorization(
+            client_id="client",
+            redirect_uri=REDIRECT,
+            metadata=AuthorizationServerMetadata(**wire.metadata),
+        )
+
+
+@pytest.mark.parametrize("issuer", LOOPBACK)
+async def test_row_12b_web_authorization_loopback(issuer):
+    wire = Wire(issuer)
+    metadata = Client(issuer, transport=wire).discover_server_metadata()
+    redirect = await begin_authorization(
+        client_id="client", redirect_uri=REDIRECT, metadata=metadata
+    )
+    assert wire.requests == [issuer + DISCOVERY]
+    assert redirect.url.startswith(f"{issuer}/authorize?")
+
+
+@pytest.mark.parametrize(
+    ("issuer", "bad_endpoint"),
+    [
+        pytest.param(PLAINTEXT, None, id="row-12-issuer"),
+        pytest.param(HTTPS, "jwks_uri", id="row-12a-jwks-uri"),
+        *(pytest.param(issuer, None, id=f"row-12b-{issuer}") for issuer in LOOPBACK),
+    ],
+)
+async def test_rows_12_and_12a_and_12b_jwks(monkeypatch, issuer, bad_endpoint):
+    wire = Wire(issuer, bad_endpoint=bad_endpoint)
+    factory = Mock()
+    factory.create_client.return_value = Client(issuer, transport=wire)
+    verifier = TokenVerifier(issuer, audience=HTTPS, client_factory=factory)
+    fetch = Mock(side_effect=lambda uri, **_: wire.requests.append(uri) or [])
+
+    async def fetch_jwks(uri, **kwargs):
+        return fetch(uri, **kwargs)
+
+    monkeypatch.setattr("keycardai.oauth.server.verifier.fetch_jwks", fetch_jwks)
+    if issuer == PLAINTEXT or bad_endpoint:
+        with pytest.raises(ConfigError):
+            await verifier._resolve_and_cache_key(
+                "kid", "RS256", "cache-key", issuer=issuer
+            )
+        assert wire.requests == ([issuer + DISCOVERY] if bad_endpoint else [])
+        fetch.assert_not_called()
+    else:
+        with pytest.raises(JWKSKeyNotFoundError):
+            await verifier._resolve_and_cache_key(
+                "kid", "RS256", "cache-key", issuer=issuer
+            )
+        assert wire.requests == [issuer + DISCOVERY, issuer + "/jwks"]
+
+
+async def test_row_12a_explicit_jwks_uri_sends_no_request(monkeypatch):
+    transport = Mock()
+    monkeypatch.setattr("keycardai.oauth.utils.jwt.HttpxAsyncTransport", transport)
+    with pytest.raises(ConfigError, match="jwks_uri.*HTTPS"):
+        await fetch_jwks(PLAINTEXT + "/jwks")
+    transport.assert_not_called()

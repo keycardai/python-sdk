@@ -268,9 +268,9 @@ async with AsyncClient("https://zone.keycard.cloud") as client:
     await client.revoke_token(refresh_token, client_id="public-app")
 ```
 
-The endpoint is `revocation_endpoint` from discovery or `metadata=`. The issuer
-and endpoint must be absolute HTTPS URLs. Missing or invalid URLs raise
-`ConfigError` before the revocation request. Only HTTP 200 is success.
+The endpoint is `revocation_endpoint` from discovery or `metadata=`. Missing
+or invalid URLs raise `ConfigError` before the revocation request. Only HTTP
+200 is success.
 
 Authenticate the client with `client_id=` alone (public client), `client_id=`
 and `client_secret=` (HTTP Basic), or `credential=` (`ClientSecret`,
@@ -299,7 +299,7 @@ with Client("https://zone.keycard.cloud") as client:
         print(status.scope)
 ```
 
-The request uses the HTTPS `introspection_endpoint` advertised by discovery or
+The request uses the `introspection_endpoint` advertised by discovery or
 provided in `metadata=`. The SDK does not derive an endpoint URL. The
 request requires a confidential client credential and sends
 `token_type_hint` only when provided. Client secrets use HTTP Basic, which
@@ -415,6 +415,11 @@ ML-DSA signatures increase the bearer header size. For example, a typical
 before accepting these tokens.
 
 ## Configuration
+
+Authorization server issuers and endpoints must use HTTPS. HTTP is allowed only
+on `localhost`, an address in `127.0.0.0/8`, or `::1`. An invalid issuer
+or endpoint raises `ConfigError` before the SDK sends a request to it or
+opens it in a browser.
 
 ### Client Initialization
 

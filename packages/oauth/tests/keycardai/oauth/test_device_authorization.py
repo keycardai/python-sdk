@@ -397,6 +397,28 @@ def metadata(**endpoints) -> AuthorizationServerMetadata:
             id="row-30-no-token-endpoint",
         ),
         pytest.param(
+            request_op,
+            metadata(device_authorization_endpoint="http://zone.example.com/device"),
+            f"Authorization server {ISSUER} has a device_authorization_endpoint "
+            "that is not an HTTPS URL or an HTTP URL on a loopback host: "
+            "'http://zone.example.com/device'",
+            id="row-30-device-endpoint-not-loopback",
+        ),
+        pytest.param(
+            poll_once_op,
+            metadata(token_endpoint="http://zone.example.com/token"),
+            f"Authorization server {ISSUER} has a token_endpoint that is not an "
+            "HTTPS URL or an HTTP URL on a loopback host: 'http://zone.example.com/token'",
+            id="row-30-token-endpoint-not-loopback",
+        ),
+        pytest.param(
+            poll_until_done_op,
+            metadata(token_endpoint="http://zone.example.com/token"),
+            f"Authorization server {ISSUER} has a token_endpoint that is not an "
+            "HTTPS URL or an HTTP URL on a loopback host: 'http://zone.example.com/token'",
+            id="row-30-token-endpoint-not-loopback-poll-until-done",
+        ),
+        pytest.param(
             poll_until_done_op,
             metadata(device_authorization_endpoint=DEVICE_ENDPOINT),
             f"Authorization server {ISSUER} does not advertise a token_endpoint",
@@ -409,7 +431,7 @@ def metadata(**endpoints) -> AuthorizationServerMetadata:
                 device_authorization_endpoint=DEVICE_ENDPOINT,
             ),
             f"Authorization server {ISSUER} has a token_endpoint that is not an "
-            "http or https URL: 'file:///etc/token'",
+            "HTTPS URL or an HTTP URL on a loopback host: 'file:///etc/token'",
             id="row-30-token-endpoint-not-http-poll-until-done",
         ),
         pytest.param(
@@ -419,7 +441,8 @@ def metadata(**endpoints) -> AuthorizationServerMetadata:
                 device_authorization_endpoint="ftp://zone.example.com/device",
             ),
             f"Authorization server {ISSUER} has a device_authorization_endpoint "
-            "that is not an http or https URL: 'ftp://zone.example.com/device'",
+            "that is not an HTTPS URL or an HTTP URL on a loopback host: "
+            "'ftp://zone.example.com/device'",
             id="row-30-device-endpoint-not-http",
         ),
         pytest.param(
@@ -429,7 +452,7 @@ def metadata(**endpoints) -> AuthorizationServerMetadata:
                 device_authorization_endpoint=DEVICE_ENDPOINT,
             ),
             f"Authorization server {ISSUER} has a token_endpoint that is not an "
-            "http or https URL: '/oauth/token'",
+            "HTTPS URL or an HTTP URL on a loopback host: '/oauth/token'",
             id="row-30-token-endpoint-relative",
         ),
         pytest.param(
@@ -438,26 +461,26 @@ def metadata(**endpoints) -> AuthorizationServerMetadata:
                 token_endpoint="https://[bad", device_authorization_endpoint=DEVICE_ENDPOINT
             ),
             f"Authorization server {ISSUER} has a token_endpoint that is not an "
-            "http or https URL: 'https://[bad'",
+            "HTTPS URL or an HTTP URL on a loopback host: 'https://[bad'",
             id="row-30-token-endpoint-does-not-parse",
         ),
         pytest.param(
             request_op,
             metadata(token_endpoint=TOKEN_ENDPOINT, device_authorization_endpoint=123),
             f"Authorization server {ISSUER} has a device_authorization_endpoint "
-            "that is not an http or https URL: 123",
+            "that is not an HTTPS URL or an HTTP URL on a loopback host: 123",
             id="row-30-device-endpoint-not-a-string",
         ),
         pytest.param(
             poll_once_op,
             metadata(token_endpoint=[TOKEN_ENDPOINT], device_authorization_endpoint=DEVICE_ENDPOINT),
             f"Authorization server {ISSUER} has a token_endpoint that is not an "
-            f"http or https URL: ['{TOKEN_ENDPOINT}']",
+            f"HTTPS URL or an HTTP URL on a loopback host: ['{TOKEN_ENDPOINT}']",
             id="row-30-token-endpoint-a-list",
         ),
     ],
 )
-async def test_rows_4_and_30_endpoint_missing_or_not_http(operation, bad_metadata, message):
+async def test_rows_4_and_30_endpoint_missing_or_invalid(operation, bad_metadata, message):
     transport = FakeTransport()
     clock = FakeClock()
     credential = FakeCredential()
