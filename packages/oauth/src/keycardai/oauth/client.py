@@ -487,6 +487,18 @@ def _resolve_issuer_arg(
     return issuer.rstrip("/")
 
 
+def _check_supplied_token_override(
+    endpoints: Endpoints | None, metadata: AuthorizationServerMetadata | None
+) -> None:
+    if (
+        metadata is not None
+        and endpoints is not None
+        and endpoints.token is not None
+        and endpoints.token != metadata.token_endpoint
+    ):
+        raise ConfigError("Endpoints.token must match metadata.token_endpoint")
+
+
 def _check_metadata_issuer(issuer: str, metadata: AuthorizationServerMetadata) -> None:
     check_endpoint(issuer, "issuer", issuer)
     check_endpoint(issuer, "metadata issuer", metadata.issuer)
@@ -822,6 +834,8 @@ class AsyncClient:
             endpoints: Endpoint overrides for multi-server deployments
             metadata: Pre-discovered authorization server metadata. The caller
                 refreshes it and supplies it when constructing a client.
+                If ``endpoints.token`` is set, it must match
+                ``metadata.token_endpoint`` or construction raises ConfigError.
             transport: Custom asynchronous HTTP transport
             config: Client configuration with timeouts, retries, etc.
             clock: Gives the current time and waits. The device
@@ -830,6 +844,7 @@ class AsyncClient:
                 ``clock.sleep()``. Defaults to SystemClock.
         """
         self.issuer = _resolve_issuer_arg(issuer, base_url, metadata)
+        _check_supplied_token_override(endpoints, metadata)
         self._supplied_metadata = replace(metadata) if metadata is not None else None
         self.config = config or ClientConfig()
         self.clock: Clock = clock or SystemClock()
@@ -2564,10 +2579,13 @@ class Client:
             endpoints: Endpoint overrides for multi-server deployments
             metadata: Pre-discovered authorization server metadata. The caller
                 refreshes it and supplies it when constructing a client.
+                If ``endpoints.token`` is set, it must match
+                ``metadata.token_endpoint`` or construction raises ConfigError.
             transport: Custom synchronous HTTP transport
             config: Client configuration with timeouts, retries, etc.
         """
         self.issuer = _resolve_issuer_arg(issuer, base_url, metadata)
+        _check_supplied_token_override(endpoints, metadata)
         self._supplied_metadata = replace(metadata) if metadata is not None else None
         self.config = config or ClientConfig()
 

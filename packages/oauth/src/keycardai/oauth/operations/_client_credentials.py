@@ -89,7 +89,7 @@ def parse_client_credentials_http_response(res: HttpResponse) -> TokenResponse:
         full_body = res.body.decode("utf-8", "ignore")
         try:
             data = json.loads(full_body)
-            if not 300 <= res.status < 400 and isinstance(data, dict) and "error" in data:
+            if isinstance(data, dict) and "error" in data:
                 raise OAuthProtocolError(
                     error=data["error"],
                     error_description=data.get("error_description"),

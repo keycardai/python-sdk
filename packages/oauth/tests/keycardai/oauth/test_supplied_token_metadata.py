@@ -11,6 +11,7 @@ from keycardai.oauth import (
     Client,
     ClientConfig,
     ConfigError,
+    Endpoints,
 )
 from keycardai.oauth.client_auth import ClientAuthentication
 from keycardai.oauth.exceptions import OAuthHttpError
@@ -104,6 +105,27 @@ async def test_rows_32_and_13_supplied_metadata_authentication(wire, operation, 
     assert (await grant(client, operation)).access_token == "token"
     assert requests == [("POST", TOKEN_ENDPOINT)] * 2
     assert credential.calls == [(issuer or ISSUER, TOKEN_ENDPOINT)] * 2
+
+
+async def test_rejects_conflicting_supplied_token_override(wire):
+    cls, requests, _ = wire
+    with pytest.raises(ConfigError, match="Endpoints.token must match"):
+        cls(
+            metadata=AuthorizationServerMetadata(issuer=ISSUER, token_endpoint=TOKEN_ENDPOINT),
+            endpoints=Endpoints(token="https://other.example/token"),
+        )
+    assert not requests
+
+
+async def test_accepts_matching_supplied_token_override(wire):
+    cls, requests, responses = wire
+    responses.append(token())
+    client = cls(
+        metadata=AuthorizationServerMetadata(issuer=ISSUER, token_endpoint=TOKEN_ENDPOINT),
+        endpoints=Endpoints(token=TOKEN_ENDPOINT),
+    )
+    assert (await grant(client, "credentials")).access_token == "token"
+    assert requests == [("POST", TOKEN_ENDPOINT)]
 
 
 @pytest.mark.parametrize(
