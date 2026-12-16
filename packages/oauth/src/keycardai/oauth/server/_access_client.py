@@ -183,7 +183,9 @@ class _Chain:
                 token_type=self._token_type,
             )
         if self._resource is None:
-            return None
+            if self._redirects == 0:
+                return None
+            return _Plan(url, TokenPresentation(), False, self._scrub_query)
 
         token = access_context.access(self._resource)
         self._token_type = token_type_name(token.token_type) if token else None
@@ -452,7 +454,7 @@ def _prepare(request: httpx.Request, plan: _Plan | None) -> httpx.Request:
         return request
     fields = plan.presentation
     headers = [(k.decode("latin-1"), v.decode("latin-1")) for k, v in request.headers.raw]
-    query = request.url.query.decode("ascii")
+    original_query = query = request.url.query.decode("ascii")
     if plan.credentialed:
         headers = _without(headers, ["Authorization"])
         for name in sorted(fields.headers):
@@ -469,7 +471,9 @@ def _prepare(request: httpx.Request, plan: _Plan | None) -> httpx.Request:
             headers = _drop_cookie_header(headers, name)
     return httpx.Request(
         request.method,
-        request.url.copy_with(query=query.encode("ascii") if query else None),
+        request.url
+        if query == original_query
+        else request.url.copy_with(query=query.encode("ascii") if query else None),
         headers=[(k.encode("latin-1"), v.encode("latin-1")) for k, v in headers],
         stream=request.stream,
         extensions={k: v for k, v in request.extensions.items() if k != _PLAN},

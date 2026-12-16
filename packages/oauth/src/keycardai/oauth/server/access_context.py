@@ -143,8 +143,8 @@ class AccessContext:
         ``https`` URL with the request's scheme, host and port, and the
         request path is the resource path or starts with it followed by
         ``/``. Of the resources with a token or a recorded error, the one
-        with the longest path wins. A request under no resource is sent
-        unchanged.
+        with the longest path wins. An initial request under no resource is
+        sent unchanged.
 
         The client calls ``access`` each time it sends a request under a
         resource. It sees a token set after the client was made. As the last

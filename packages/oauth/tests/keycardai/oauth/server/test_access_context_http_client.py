@@ -719,6 +719,32 @@ def test_row_46c_hop_without_the_credential_drops_authorization(send):
     ] == [(f"{API}/a/1", [KEY], []), (f"{API}/public", [], [])]
 
 
+@pytest.mark.parametrize("multiple_hops", [False, True], ids=["one-hop", "multi-hop"])
+def test_row_46d_unmatched_chain_drops_all_authorization_on_redirects(
+    send, multiple_hops
+):
+    origin = "https://other.example"
+    first, second = f"{origin}/x", f"{origin}/y"
+    redirects = {first: "/y"}
+    headers = [("Authorization", "Bearer app")]
+    if multiple_hops:
+        redirects.update({second: "/z", f"{origin}/z": f"{API}/x"})
+        headers.append(("aUtHoRiZaTiOn", "Bearer another"))
+    server = Server(redirects)
+
+    response = send(AccessContext({API: header_key()}), first, server, headers=headers)
+
+    expected_urls = [first, second]
+    if multiple_hops:
+        expected_urls.extend([f"{origin}/z", f"{API}/x"])
+    assert response.status_code == 200
+    assert [str(request.url) for request in server.sent] == expected_urls
+    assert header_values(server, "authorization") == [value for _, value in headers]
+    for hop in server.sent[1:]:
+        assert "Authorization" not in hop.headers
+        assert "X-API-Key" not in hop.headers
+
+
 def test_row_42_allow_redirect_sees_each_hop_from_a_credentialed_request(send):
     calls = []
 
