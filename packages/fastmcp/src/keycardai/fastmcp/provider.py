@@ -17,6 +17,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps
+from ipaddress import ip_address, ip_network
 from types import UnionType
 from typing import (
     Annotated,
@@ -29,7 +30,7 @@ from typing import (
     get_type_hints,
     runtime_checkable,
 )
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 from pydantic import AnyHttpUrl
 
@@ -70,6 +71,31 @@ from ._introspection import (
     introspection_middleware,
 )
 from .exceptions import MissingContextError
+
+
+def _check_auth_server_url(url: str, name: str) -> str:
+    error = ConfigError(f"{name} requires an HTTPS {name} URL or loopback HTTP")
+    if not isinstance(url, str) or any(ord(char) < 32 for char in url):
+        raise error
+    try:
+        parsed = urlsplit(url)
+        host, _ = parsed.hostname, parsed.port
+    except ValueError as e:
+        raise error from e
+    if not host or "\\" in parsed.netloc or any(char.isspace() for char in host):
+        raise error
+    if parsed.scheme == "https":
+        return url
+    if parsed.scheme == "http":
+        if host == "localhost":
+            return url
+        try:
+            address = ip_address(host)
+        except ValueError as e:
+            raise error from e
+        if address in ip_network("127.0.0.0/8") or address == ip_address("::1"):
+            return url
+    raise error
 
 
 class _KeycardJWTVerifier(JWTVerifier):
@@ -826,6 +852,10 @@ class AuthProvider:
             raise AuthProviderConfigurationError(zone_url=zone_url, zone_id=zone_id)
 
         self.zone_url = self._build_zone_url(zone_url, zone_id, base_url)
+        try:
+            _check_auth_server_url(self.zone_url, "issuer")
+        except ConfigError as e:
+            raise AuthProviderConfigurationError(str(e)) from e
         self.mcp_server_name = mcp_server_name or "Authenticated FastMCP Server"
         self.required_scopes = required_scopes or []
 
@@ -853,8 +883,6 @@ class AuthProvider:
         self._introspector = None
         if introspect:
             try:
-                if urlparse(self.zone_url).scheme != "https":
-                    raise ConfigError("Token introspection requires an HTTPS issuer")
                 if self.application_credential is None:
                     raise ConfigError("Token introspection requires a credential")
                 if not 0 < introspection_timeout < float("inf"):
@@ -897,6 +925,8 @@ class AuthProvider:
 
         try:
             self.jwks_uri = self._discover_jwks_uri(self.client_factory.create_client(self.zone_url))
+        except ConfigError as e:
+            raise AuthProviderConfigurationError(str(e)) from e
         except Exception as e:
             raise AuthProviderRemoteError(
                 zone_url=self.zone_url,
@@ -999,7 +1029,7 @@ class AuthProvider:
         metadata = client.discover_server_metadata()
         if not metadata.jwks_uri:
             raise Exception("Keycard zone does not provide a JWKS URI")
-        return metadata.jwks_uri
+        return _check_auth_server_url(metadata.jwks_uri, "jwks_uri")
 
     def get_jwt_token_verifier(self) -> JWTVerifier:
         """Create a JWT token verifier for Keycard zone tokens.
