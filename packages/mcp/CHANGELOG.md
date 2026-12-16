@@ -1,3 +1,6 @@
+## 2.6.3-keycardai-mcp (2026-12-16)
+- fix(keycardai-mcp): raise typed HTTP errors for OAuth redirects (SDK-272) (#636)
+
 ## 2.6.2-keycardai-mcp (2026-12-16)
 
 ## 2.6.1-keycardai-mcp (2026-12-15)
