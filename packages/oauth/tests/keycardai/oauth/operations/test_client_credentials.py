@@ -18,6 +18,8 @@ from keycardai.oauth.operations._client_credentials import (
 )
 from keycardai.oauth.types.models import ClientCredentialsRequest, TokenResponse
 
+from ..auth_headers import basic_auth
+
 
 class TestClientCredentialsOperations:
     """Test client credentials operation functions directly."""
@@ -32,7 +34,7 @@ class TestClientCredentialsOperations:
         assert http_req.method == "POST"
         assert http_req.url == "https://auth.example.com/token"
         assert http_req.headers["Content-Type"] == "application/x-www-form-urlencoded"
-        assert http_req.headers["Authorization"] == "Basic Y2xpZW50OnNlY3JldA=="
+        assert http_req.headers["Authorization"] == basic_auth("client", "secret")
 
         form = parse_qs(http_req.body.decode("utf-8"))
         assert form == {"grant_type": ["client_credentials"]}
@@ -240,7 +242,7 @@ class TestClientCredentialsOperations:
         assert result.expires_in == 3600
 
         sent_request = mock_transport.request_raw.call_args[0][0]
-        assert sent_request.headers["Authorization"] == "Basic Y2xpZW50OnNlY3JldA=="
+        assert sent_request.headers["Authorization"] == basic_auth("client", "secret")
         form = parse_qs(sent_request.body.decode("utf-8"))
         assert form == {"grant_type": ["client_credentials"], "scope": ["read"]}
 
@@ -271,7 +273,7 @@ class TestClientCredentialsOperations:
         assert result.expires_in == 7200
 
         sent_request = mock_transport.request_raw.call_args[0][0]
-        assert sent_request.headers["Authorization"] == "Basic Y2xpZW50OnNlY3JldA=="
+        assert sent_request.headers["Authorization"] == basic_auth("client", "secret")
         form = parse_qs(sent_request.body.decode("utf-8"))
         assert form == {
             "grant_type": ["client_credentials"],

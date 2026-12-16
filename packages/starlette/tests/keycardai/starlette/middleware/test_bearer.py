@@ -10,6 +10,8 @@ from keycardai.starlette.middleware.bearer import (
     _get_oauth_protected_resource_url,
 )
 
+from ..auth_headers import basic_auth
+
 
 class TestGetOAuthProtectedResourceUrl:
     """Tests for _get_oauth_protected_resource_url function."""
@@ -150,7 +152,7 @@ class TestGetBearerToken:
     def test_basic_auth_instead_of_bearer(self):
         """Test with Basic auth instead of Bearer."""
         request = Mock(spec=Request)
-        request.headers = Headers({"Authorization": "Basic dXNlcjpwYXNz"})
+        request.headers = Headers({"Authorization": basic_auth("user", "pass")})
 
         result = _get_bearer_token(request)
         assert result is None

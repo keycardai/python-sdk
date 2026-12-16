@@ -19,6 +19,8 @@ from keycardai.oauth.operations._token_exchange import (
 from keycardai.oauth.types.models import TokenExchangeRequest, TokenResponse
 from keycardai.oauth.types.oauth import GrantType, TokenType
 
+from ..auth_headers import basic_auth
+
 
 class TestTokenExchangeOperations:
     """Test token exchange operation functions directly."""
@@ -37,7 +39,7 @@ class TestTokenExchangeOperations:
         assert http_req.method == "POST"
         assert http_req.url == "https://auth.example.com/token"
         assert http_req.headers["Content-Type"] == "application/x-www-form-urlencoded"
-        assert http_req.headers["Authorization"] == "Basic Y2xpZW50OnNlY3JldA=="
+        assert http_req.headers["Authorization"] == basic_auth("client", "secret")
         assert http_req.body is not None
 
         # Parse the form data
@@ -195,7 +197,7 @@ class TestTokenExchangeOperations:
         )
 
         mock_auth = Mock()
-        mock_auth.apply_headers.return_value = {"Authorization": "Basic Y2xpZW50OnNlY3JldA=="}
+        mock_auth.apply_headers.return_value = {"Authorization": basic_auth("client", "secret")}
 
         context = HTTPContext(
             endpoint="https://auth.example.com/token",
@@ -228,7 +230,7 @@ class TestTokenExchangeOperations:
         )
 
         mock_auth = Mock()
-        mock_auth.apply_headers.return_value = {"Authorization": "Basic Y2xpZW50OnNlY3JldA=="}
+        mock_auth.apply_headers.return_value = {"Authorization": basic_auth("client", "secret")}
 
         context = HTTPContext(
             endpoint="https://auth.example.com/token",
