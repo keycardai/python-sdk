@@ -2,10 +2,23 @@
 
 from urllib.parse import urlsplit
 
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 
 from keycardai.oauth._origin import is_loopback
-from keycardai.oauth.exceptions import ConfigError
+from keycardai.oauth.exceptions import ConfigError, OAuthHttpError
+
+
+class _OAuthRedirectValueError(OAuthHttpError, ValueError):
+    """An OAuth redirect that is also catchable as ValueError."""
+
+
+def raise_for_oauth_redirect(
+    response: Response, operation: str, *, preserve_value_error: bool = False
+) -> None:
+    status = response.status_code
+    if status in range(300, 400):
+        error_type = _OAuthRedirectValueError if preserve_value_error else OAuthHttpError
+        raise error_type(status, headers=dict(response.headers), operation=operation)
 
 
 def check_auth_server_url(url: str, name: str) -> str:

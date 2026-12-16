@@ -9,7 +9,7 @@ from httpx import AsyncClient
 
 from ..logging_config import get_logger
 from ..storage import NamespacedStorage
-from .oauth._client import check_auth_server_url
+from .oauth._client import check_auth_server_url, raise_for_oauth_redirect
 from .storage_facades import AuthStateStorage
 
 if TYPE_CHECKING:
@@ -506,6 +506,7 @@ async def oauth_completion_handler(
 
     Raises:
         ValueError: If required parameters are missing or state is invalid
+        OAuthHttpError: If the token endpoint returns a 3xx. Also a ValueError.
 
     Note:
         For LocalAuthCoordinator, storage is typically InMemoryBackend (instant lookup).
@@ -579,6 +580,9 @@ async def oauth_completion_handler(
             headers={"Content-Type": "application/x-www-form-urlencoded"}
         )
 
+        raise_for_oauth_redirect(
+            response, "POST /token (authorization_code)", preserve_value_error=True
+        )
         if response.status_code != 200:
             # Don't expose full error response - may contain sensitive details
             raise ValueError(f"Token exchange failed with status {response.status_code}")

@@ -6,11 +6,15 @@ from typing import Any
 from httpx import AsyncClient, Response
 from httpx2 import Response as Httpx2Response
 
-from keycardai.oauth.exceptions import ConfigError
+from keycardai.oauth.exceptions import ConfigError, OAuthHttpError
 
 from ...logging_config import get_logger
 from ..storage_facades import OAuthStorage
-from ._client import check_auth_server_url, default_client_factory
+from ._client import (
+    check_auth_server_url,
+    default_client_factory,
+    raise_for_oauth_redirect,
+)
 
 logger = get_logger(__name__)
 
@@ -110,6 +114,8 @@ class OAuthDiscoveryService:
             - etc.
 
         Raises:
+            OAuthHttpError: If discovery fails with a 3xx and no candidate succeeds
+                            or has a configuration error. Also a ValueError.
             ValueError: If no authorization servers found, required fields missing,
                        or all discovery attempts fail
 
@@ -133,6 +139,7 @@ class OAuthDiscoveryService:
             raise ValueError("No authorization servers in resource metadata")
 
         config_error = None
+        redirect_error = None
         for auth_server_url in auth_servers:
             try:
                 check_auth_server_url(auth_server_url, "issuer")
@@ -141,6 +148,10 @@ class OAuthDiscoveryService:
 
                 async with self.client_factory() as client:
                     response = await client.get(metadata_url, follow_redirects=False)
+                    raise_for_oauth_redirect(
+                        response, "GET /.well-known/oauth-authorization-server",
+                        preserve_value_error=True,
+                    )
                     response.raise_for_status()
 
                     data = response.json()
@@ -158,10 +169,14 @@ class OAuthDiscoveryService:
 
             except ConfigError as e:
                 config_error = e
+            except OAuthHttpError as e:
+                redirect_error = e
             except Exception as e:
                 logger.debug(f"Failed to discover {auth_server_url}: {e}")
                 continue
 
         if config_error is not None:
             raise config_error
+        if redirect_error is not None:
+            raise redirect_error
         raise ValueError("Failed to discover any authorization server")
