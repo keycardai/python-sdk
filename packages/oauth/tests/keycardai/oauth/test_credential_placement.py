@@ -305,6 +305,11 @@ def refusal(row, response, reason, allow_header=default_allow_header):
         refusal("42-empty-username", password(PLAID_METHOD, ""), "invalid_credential"),
         refusal("43-basic-no-user-id", token("Basic", SECRET), "invalid_credential"),
         refusal(
+            "43-basic-user-id-empty",
+            token("Basic", SECRET, user_id=""),
+            "invalid_credential",
+        ),
+        refusal(
             "43-basic-user-id-colon",
             token("Basic", SECRET, user_id="a:b"),
             "invalid_credential",
