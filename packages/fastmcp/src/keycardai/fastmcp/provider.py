@@ -74,7 +74,7 @@ from .exceptions import MissingContextError
 
 
 def _check_auth_server_url(url: str, name: str) -> str:
-    error = ConfigError(f"{name} requires an HTTPS {name} URL or loopback HTTP")
+    error = ConfigError(f"{name} must use HTTPS or loopback HTTP")
     if not isinstance(url, str) or any(ord(char) < 32 for char in url):
         raise error
     try:

@@ -245,7 +245,9 @@ def test_custom_route_middleware_preserves_introspection_errors(
 
 
 def test_introspection_never_discovers_metadata_over_plaintext(mock_client_factory):
-    with pytest.raises(AuthProviderConfigurationError, match="requires an HTTPS issuer"):
+    with pytest.raises(
+        AuthProviderConfigurationError, match="^issuer must use HTTPS or loopback HTTP$"
+    ):
         AuthProvider(
             zone_url="http://issuer.example",
             mcp_server_url=RESOURCE,
@@ -275,7 +277,9 @@ def test_row_12b_loopback_issuer_creates_introspection_client(
 
 def test_row_12a_plaintext_jwks_is_a_config_error(mock_client_factory, mock_metadata):
     mock_metadata.jwks_uri = "http://keys.example.com/jwks"
-    with pytest.raises(AuthProviderConfigurationError, match="jwks_uri.*HTTPS"):
+    with pytest.raises(
+        AuthProviderConfigurationError, match="^jwks_uri must use HTTPS or loopback HTTP$"
+    ):
         AuthProvider(
             zone_url=mock_zone_url,
             mcp_server_url=RESOURCE,
