@@ -1,3 +1,6 @@
+## 0.53.0-keycardai-oauth (2026-12-17)
+- feat(keycardai-oauth): accept pre-discovered metadata in token clients (SDK-266) (#637)
+
 ## 0.52.4-keycardai-oauth (2026-12-16)
 - fix(keycardai-oauth): raise typed HTTP errors for redirects (SDK-260) (#635)
 
