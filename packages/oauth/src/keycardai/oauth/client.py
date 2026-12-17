@@ -197,6 +197,11 @@ async def _prepare_exchange_assertion(
         async with AsyncClient(
             issuer,
             endpoints=endpoints,
+            metadata=(
+                client._supplied_metadata
+                if issuer.rstrip("/") == client.issuer.rstrip("/")
+                else None
+            ),
             auth=client.auth_strategy,
             transport=client.transport if isinstance(client, AsyncClient) else None,
             config=replace(
@@ -452,7 +457,11 @@ def _resolve_grant_credential(
     return ClientSecret((client_id, client_secret)), None
 
 
-def _resolve_issuer_arg(issuer: str | None, base_url: str | None) -> str:
+def _resolve_issuer_arg(
+    issuer: str | None,
+    base_url: str | None,
+    metadata: AuthorizationServerMetadata | None = None,
+) -> str:
     """Resolve the canonical issuer from the ``issuer`` / deprecated ``base_url`` args.
 
     Emits a ``DeprecationWarning`` when ``base_url`` is supplied. Raises
@@ -467,9 +476,36 @@ def _resolve_issuer_arg(issuer: str | None, base_url: str | None) -> str:
         if issuer is not None:
             raise ConfigError("Pass either `issuer` or `base_url`, not both.")
         issuer = base_url
+    if metadata is not None:
+        if issuer is None:
+            issuer = metadata.issuer
+        _check_metadata_issuer(issuer, metadata)
+        check_endpoint(issuer, "token_endpoint", metadata.token_endpoint)
+        return issuer
     if not issuer:
         raise ConfigError("issuer is required")
     return issuer.rstrip("/")
+
+
+def _check_supplied_token_override(
+    endpoints: Endpoints | None, metadata: AuthorizationServerMetadata | None
+) -> None:
+    if (
+        metadata is not None
+        and endpoints is not None
+        and endpoints.token is not None
+        and endpoints.token != metadata.token_endpoint
+    ):
+        raise ConfigError("Endpoints.token must match metadata.token_endpoint")
+
+
+def _check_metadata_issuer(issuer: str, metadata: AuthorizationServerMetadata) -> None:
+    check_endpoint(issuer, "issuer", issuer)
+    check_endpoint(issuer, "metadata issuer", metadata.issuer)
+    if metadata.issuer.rstrip("/") != issuer.rstrip("/"):
+        raise ConfigError(
+            f"issuer {issuer} does not match the metadata issuer {metadata.issuer}"
+        )
 
 
 def _resolve_discovery_issuer(args: dict[str, Any], default_issuer: str) -> str:
@@ -560,11 +596,7 @@ def _introspection_endpoint(
     issuer: str, metadata: AuthorizationServerMetadata | None
 ) -> str:
     if metadata is not None:
-        check_endpoint(issuer, "metadata issuer", metadata.issuer)
-        if metadata.issuer.rstrip("/") != issuer.rstrip("/"):
-            raise ConfigError(
-                f"issuer {issuer} does not match the metadata issuer {metadata.issuer}"
-            )
+        _check_metadata_issuer(issuer, metadata)
     return check_endpoint(
         issuer,
         "introspection_endpoint",
@@ -779,6 +811,7 @@ class AsyncClient:
         client_secret: str | None = None,
         actor: "IdentityTokenSource | Callable[[], Awaitable[str] | str] | None" = None,
         endpoints: Endpoints | None = None,
+        metadata: AuthorizationServerMetadata | None = None,
         transport: AsyncHTTPTransport | None = None,
         config: ClientConfig | None = None,
         clock: Clock | None = None,
@@ -799,6 +832,10 @@ class AsyncClient:
                 a fresh actor token per exchange unless the request sets one.
                 Impersonation does not use it. A sync callable must not block.
             endpoints: Endpoint overrides for multi-server deployments
+            metadata: Pre-discovered authorization server metadata. The caller
+                refreshes it and supplies it when constructing a client.
+                If ``endpoints.token`` is set, it must match
+                ``metadata.token_endpoint`` or construction raises ConfigError.
             transport: Custom asynchronous HTTP transport
             config: Client configuration with timeouts, retries, etc.
             clock: Gives the current time and waits. The device
@@ -806,7 +843,9 @@ class AsyncClient:
                 ``clock.now()`` and waits between polls with
                 ``clock.sleep()``. Defaults to SystemClock.
         """
-        self.issuer = _resolve_issuer_arg(issuer, base_url)
+        self.issuer = _resolve_issuer_arg(issuer, base_url, metadata)
+        _check_supplied_token_override(endpoints, metadata)
+        self._supplied_metadata = replace(metadata) if metadata is not None else None
         self.config = config or ClientConfig()
         self.clock: Clock = clock or SystemClock()
 
@@ -831,9 +870,15 @@ class AsyncClient:
             )
             self._owns_transport = True
 
-        self._endpoint_overrides = endpoints
+        self._endpoint_overrides = (
+            replace(endpoints, token=metadata.token_endpoint)
+            if metadata is not None and endpoints is not None
+            else endpoints
+        )
 
-        self._endpoints = resolve_endpoints(self.issuer, endpoints)
+        self._endpoints = resolve_endpoints(
+            self.issuer, self._endpoint_overrides, self._supplied_metadata
+        )
 
         self._initialized = False
         self._init_lock: asyncio.Lock | None = None
@@ -875,6 +920,8 @@ class AsyncClient:
             MissingTokenEndpointError: a required token endpoint is missing.
         """
         check_endpoint(self.issuer, "issuer", self.issuer)
+        if self._supplied_metadata is not None:
+            return self._supplied_metadata
         if not self.config.enable_metadata_discovery:
             return None
 
@@ -2509,6 +2556,7 @@ class Client:
         client_secret: str | None = None,
         actor: "IdentityTokenSource | Callable[[], Awaitable[str] | str] | None" = None,
         endpoints: Endpoints | None = None,
+        metadata: AuthorizationServerMetadata | None = None,
         transport: HTTPTransport | None = None,
         config: ClientConfig | None = None,
     ):
@@ -2529,10 +2577,16 @@ class Client:
                 Impersonation does not use it. A sync callable runs on the
                 calling thread and must enforce its own timeout if it blocks.
             endpoints: Endpoint overrides for multi-server deployments
+            metadata: Pre-discovered authorization server metadata. The caller
+                refreshes it and supplies it when constructing a client.
+                If ``endpoints.token`` is set, it must match
+                ``metadata.token_endpoint`` or construction raises ConfigError.
             transport: Custom synchronous HTTP transport
             config: Client configuration with timeouts, retries, etc.
         """
-        self.issuer = _resolve_issuer_arg(issuer, base_url)
+        self.issuer = _resolve_issuer_arg(issuer, base_url, metadata)
+        _check_supplied_token_override(endpoints, metadata)
+        self._supplied_metadata = replace(metadata) if metadata is not None else None
         self.config = config or ClientConfig()
 
         self.auth_strategy = auth or NoneAuth()
@@ -2556,9 +2610,15 @@ class Client:
             )
             self._owns_transport = True
 
-        self._endpoint_overrides = endpoints
+        self._endpoint_overrides = (
+            replace(endpoints, token=metadata.token_endpoint)
+            if metadata is not None and endpoints is not None
+            else endpoints
+        )
 
-        self._endpoints = resolve_endpoints(self.issuer, endpoints)
+        self._endpoints = resolve_endpoints(
+            self.issuer, self._endpoint_overrides, self._supplied_metadata
+        )
 
         # Lazy initialization state (thread-safe)
         self._initialized = False
@@ -2599,6 +2659,8 @@ class Client:
             MissingTokenEndpointError: a required token endpoint is missing.
         """
         check_endpoint(self.issuer, "issuer", self.issuer)
+        if self._supplied_metadata is not None:
+            return self._supplied_metadata
         if not self.config.enable_metadata_discovery:
             return None
 
