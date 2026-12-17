@@ -689,7 +689,7 @@ def token_exchange_client(token_exchange_client_factory):
 @pytest.mark.parametrize(
     ("status", "retryable"), [(400, False), (429, True), (503, True)]
 )
-async def test_base_row_7_invalid_grant_classification(
+async def test_token_exchange_invalid_grant_is_retryable_only_on_429_or_5xx(
     token_exchange_client, status, retryable
 ):
     exchange, send = token_exchange_client

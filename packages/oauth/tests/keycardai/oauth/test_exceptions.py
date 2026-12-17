@@ -235,7 +235,7 @@ class TestRetryable:
     @pytest.mark.parametrize(
         "error_cls", [OAuthProtocolError, TokenExchangeError, AuthorizationDeniedError]
     )
-    def test_row_14_permanent_codes_are_not_retryable(self, error_cls, code):
+    def test_permanent_codes_are_not_retryable(self, error_cls, code):
         assert error_cls(error=code, operation="POST /token").retryable is False
 
     @pytest.mark.parametrize(
@@ -247,13 +247,14 @@ class TestRetryable:
         assert error.retryable is True
         assert error.retriable is False
 
-    def test_row_15_permanent_code_set(self):
+    def test_permanent_code_set(self):
         assert PERMANENT_ERROR_CODES == {
             "access_denied",
             "expired_token",
             "insufficient_authorization",
             "invalid_client",
             "invalid_grant",
+            "unsupported_token_type",
         }
 
     # The protocol-error domain: every code the token, device, and exchange

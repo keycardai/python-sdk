@@ -23,10 +23,11 @@ MAX_RESPONSE_BODY_BYTES = 1_048_576
 
 # OAuth error codes where a retry cannot help: the authorization server said
 # no on policy grounds, the device code expired or was already used, the
-# caller lacks the delegated authorization it asked for, or the client
-# credentials themselves are wrong. Every other OAuth error code is
-# retryable. The set is public: classify a serialized error code by
-# membership in it.
+# caller lacks the delegated authorization it asked for, the client
+# credentials themselves are wrong, the grant or token is invalid, expired,
+# or revoked, or the server does not revoke the presented token's type.
+# Every other OAuth error code is retryable. The set is public: classify a
+# serialized error code by membership in it.
 PERMANENT_ERROR_CODES: frozenset[str] = frozenset(
     {
         "access_denied",
@@ -34,6 +35,7 @@ PERMANENT_ERROR_CODES: frozenset[str] = frozenset(
         "insufficient_authorization",
         "invalid_client",
         "invalid_grant",
+        "unsupported_token_type",
     }
 )
 
@@ -168,6 +170,8 @@ class OAuthProtocolError(OAuthError):
           authorization the exchange requires.
         - ``invalid_client``: client authentication failed.
         - ``invalid_grant``: the grant or token is invalid, expired, or revoked.
+        - ``unsupported_token_type``: the server does not revoke the presented
+          token's type (RFC 7009 Section 2.2.1).
 
         For ``invalid_response`` with an HTTP status code, ``2xx``, ``429``,
         and ``5xx`` are retryable and other statuses are not. Independent of
@@ -522,8 +526,9 @@ class TokenRevocationError(OAuthProtocolError):
 
     ``status_code`` is the HTTP status of the response. ``retryable`` is
     inherited from OAuthProtocolError: True for a 429 or a 5xx, whatever the
-    code. Otherwise ``unsupported_token_type`` is retryable and
-    ``invalid_client`` and ``invalid_grant`` are not.
+    code. Otherwise ``invalid_client``, ``invalid_grant``, and
+    ``unsupported_token_type`` are not retryable: repeating the request
+    unchanged cannot succeed.
     """
 
 

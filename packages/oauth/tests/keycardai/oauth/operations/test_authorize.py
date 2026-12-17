@@ -204,7 +204,7 @@ class TestParseAuthorizationCodeHttpResponse:
         assert result.refresh_token is None
         assert result.id_token is None
 
-    def test_row_7_oauth_error(self):
+    def test_invalid_grant_is_a_non_retryable_oauth_error(self):
         res = HttpResponse(
             status=400,
             headers={"Content-Type": "application/json"},
@@ -434,7 +434,7 @@ class TestRefreshTokenGrant:
         )
         assert parse_refresh_token_http_response(res).refresh_token is None
 
-    def test_row_15_invalid_grant_is_a_non_retryable_refresh_grant_error(self):
+    def test_invalid_grant_is_a_non_retryable_refresh_grant_error(self):
         res = HttpResponse(
             status=400,
             headers={},
