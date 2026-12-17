@@ -38,14 +38,14 @@ def _decode_basic(header: str) -> tuple[str, str]:
 
 # RFC 6749 Section 2.3.1 requires each
 # half to be encoded before it goes into the Basic credential.
-SPEC_ROW_8 = ("ua:client", "a b+%41", "ua%3Aclient", "a%20b%2B%2541")
+BASIC_ENCODING_EXAMPLE = ("ua:client", "a b+%41", "ua%3Aclient", "a%20b%2B%2541")
 
 
 class TestBasicEncoding:
     @pytest.mark.parametrize(
         ("client_id", "client_secret", "wire_id", "wire_secret"),
         [
-            pytest.param(*SPEC_ROW_8, id="client-secret-"),
+            pytest.param(*BASIC_ENCODING_EXAMPLE, id="reserved-characters-in-id-and-secret"),
             pytest.param("plain-id_1.2~", "Secret09", "plain-id_1.2~", "Secret09", id="unreserved"),
             pytest.param("id", "ab+/c=", "id", "ab%2B%2Fc%3D", id="base64-characters"),
             pytest.param("ïd", "秘密", "%C3%AFd", "%E7%A7%98%E5%AF%86", id="utf-8"),
@@ -66,10 +66,10 @@ class TestBasicEncoding:
         )
 
     def test_multi_zone_encodes_the_selected_zone(self):
-        auth = MultiZoneBasicAuth({"https://zone1.keycard.cloud": SPEC_ROW_8[:2]})
+        auth = MultiZoneBasicAuth({"https://zone1.keycard.cloud": BASIC_ENCODING_EXAMPLE[:2]})
 
         assert auth.apply_headers("https://zone1.keycard.cloud") == {
-            "Authorization": _basic_header(*SPEC_ROW_8[2:])
+            "Authorization": _basic_header(*BASIC_ENCODING_EXAMPLE[2:])
         }
 
 
@@ -104,9 +104,9 @@ GRANTS = [
 
 
 AUTH = [
-    pytest.param(lambda: BasicAuth(*SPEC_ROW_8[:2]), id="BasicAuth"),
+    pytest.param(lambda: BasicAuth(*BASIC_ENCODING_EXAMPLE[:2]), id="BasicAuth"),
     pytest.param(
-        lambda: ClientSecret(SPEC_ROW_8[:2]).get_http_client_auth(), id="ClientSecret"
+        lambda: ClientSecret(BASIC_ENCODING_EXAMPLE[:2]).get_http_client_auth(), id="ClientSecret"
     ),
 ]
 
@@ -120,8 +120,8 @@ HELPERS = [
     pytest.param(
         lambda: refresh_authorization(
             refresh_token="rt",
-            client_id=SPEC_ROW_8[0],
-            client_secret=SPEC_ROW_8[1],
+            client_id=BASIC_ENCODING_EXAMPLE[0],
+            client_secret=BASIC_ENCODING_EXAMPLE[1],
             metadata=METADATA,
         ),
         id="refresh_authorization",
@@ -131,8 +131,8 @@ HELPERS = [
             callback_params={"code": "code", "state": "st"},
             state="st",
             code_verifier="v" * 43,
-            client_id=SPEC_ROW_8[0],
-            client_secret=SPEC_ROW_8[1],
+            client_id=BASIC_ENCODING_EXAMPLE[0],
+            client_secret=BASIC_ENCODING_EXAMPLE[1],
             redirect_uri="http://localhost/cb",
             metadata=METADATA,
         ),
@@ -161,7 +161,7 @@ class TestBasicEncodingOnEveryGrant:
         grant(client)
 
         [request] = transport.requests
-        assert request.headers["Authorization"] == _basic_header(*SPEC_ROW_8[2:])
+        assert request.headers["Authorization"] == _basic_header(*BASIC_ENCODING_EXAMPLE[2:])
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("auth", AUTH)
@@ -178,7 +178,7 @@ class TestBasicEncodingOnEveryGrant:
         await grant(client)
 
         [request] = transport.requests
-        assert request.headers["Authorization"] == _basic_header(*SPEC_ROW_8[2:])
+        assert request.headers["Authorization"] == _basic_header(*BASIC_ENCODING_EXAMPLE[2:])
 
 
 class TestSingleCredentialStrategies:
@@ -276,4 +276,4 @@ class TestMultiZoneBasicAuth:
         await helper()
 
         [request] = transport.requests
-        assert request.headers["Authorization"] == _basic_header(*SPEC_ROW_8[2:])
+        assert request.headers["Authorization"] == _basic_header(*BASIC_ENCODING_EXAMPLE[2:])

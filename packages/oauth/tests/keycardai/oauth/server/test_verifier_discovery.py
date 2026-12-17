@@ -408,9 +408,9 @@ class TestJwksDiscoveryConcurrency:
 @pytest.mark.parametrize(
     ("failure", "delay", "next_kid"),
     [
-        pytest.param(NetworkError(ConnectionError("refused")), 1.2, KID, id="jwks-"),
+        pytest.param(NetworkError(ConnectionError("refused")), 1.2, KID, id="jwks-connection-refused"),
         pytest.param(
-            HttpResponse(429, {"Retry-After": "120"}, b""), 60, "other", id="jwks-"
+            HttpResponse(429, {"Retry-After": "120"}, b""), 60, "other", id="jwks-rate-limit"
         ),
     ],
 )

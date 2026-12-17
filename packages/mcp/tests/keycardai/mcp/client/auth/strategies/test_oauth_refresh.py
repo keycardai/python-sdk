@@ -113,15 +113,13 @@ def patch_refresh(monkeypatch: pytest.MonkeyPatch, fake: FakeRefresh) -> None:
 @pytest.mark.parametrize(
     ("url", "stored_issuer", "allowed"),
     [
-        pytest.param("http://zone.example.com", False, False, id="token-endpoint"),
-        pytest.param("http://[::1]:3000", False, True, id="token-endpoint"),
-        pytest.param("http://zone.example.com", True, False, id="stored-issuer"),
-        pytest.param("http://127.0.0.1", True, True, id="stored-issuer"),
+        pytest.param("http://zone.example.com", False, False, id="reject-remote-token-endpoint"),
+        pytest.param("http://[::1]:3000", False, True, id="allow-loopback-token-endpoint"),
+        pytest.param("http://zone.example.com", True, False, id="reject-remote-stored-issuer"),
+        pytest.param("http://127.0.0.1", True, True, id="allow-loopback-stored-issuer"),
     ],
 )
-async def test_refresh_urls(
-    monkeypatch, url, stored_issuer, allowed
-):
+async def test_refresh_requires_https_except_on_loopback(monkeypatch, url, stored_issuer, allowed):
     strategy, _ = make_strategy()
     token_endpoint = f"{url}/token"
     await strategy.oauth_storage.save_client_registration(REGISTRATION)

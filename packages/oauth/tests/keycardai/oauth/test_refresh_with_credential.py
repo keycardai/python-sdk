@@ -245,7 +245,7 @@ WORKLOAD_IDENTITY_WITHOUT_CLIENT_ID = (
             "async-client",
             {"credential": FakeCredential(), "client_id": "public-app"},
             NOT_BOTH,
-            id="async-client--credential-and-client_id",
+            id="async-client-credential-and-client-id",
         ),
         pytest.param(
             "async-client",

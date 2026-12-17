@@ -88,7 +88,7 @@ CLIENT_AUTH = {
 @pytest.mark.parametrize("entry_name", AUTH_ENTRIES)
 @pytest.mark.parametrize("auth", list(CLIENT_AUTH))
 @pytest.mark.parametrize("allowed", [None, []])
-async def test_rows_23_24_client_auth_without_allowed_issuers(fetches, entry_name, auth, allowed):
+async def test_client_auth_requires_allowed_issuers(fetches, entry_name, auth, allowed):
     with pytest.raises(ConfigError, match="allowed_issuers"):
         await entry(entry_name, fetches, allowed_issuers=allowed, **CLIENT_AUTH[auth]())
     assert fetches == []
@@ -96,7 +96,7 @@ async def test_rows_23_24_client_auth_without_allowed_issuers(fetches, entry_nam
 
 @pytest.mark.parametrize("entry_name", AUTH_ENTRIES)
 @pytest.mark.parametrize("auth", [*CLIENT_AUTH, "public"])
-async def test_rows_25_27_resolved_issuer_not_allowed(fetches, entry_name, auth):
+async def test_untrusted_resolved_issuer_is_rejected(fetches, entry_name, auth):
     client_auth = CLIENT_AUTH[auth]() if auth != "public" else {}
     with pytest.raises(ConfigError, match=f"'{ISSUER}', which is not in 'allowed_issuers'"):
         await entry(
@@ -110,7 +110,7 @@ async def test_rows_25_27_resolved_issuer_not_allowed(fetches, entry_name, auth)
     assert fetches == [RESOURCE_METADATA_URL]
 
 
-async def test_rows_25_27_begin_checks_allowed_issuers(fetches):
+async def test_begin_rejects_untrusted_resolved_issuer(fetches):
     with pytest.raises(ConfigError, match="not in 'allowed_issuers'"):
         await begin_authorization(
             client_id="app",

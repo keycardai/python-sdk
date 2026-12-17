@@ -266,7 +266,7 @@ BEARER = TokenResponse(access_token=KEY, token_type="Bearer")
         ),
     ],
 )
-def test_rows_27_28_33c_to_35_48_48a_refused_before_sending(
+def test_invalid_credential_placement_is_rejected_before_sending(
     send, access, url, error, kind, token_type
 ):
     server = Server()
@@ -361,7 +361,7 @@ def test_literal_dot_segments_are_resolved_by_httpx():
         pytest.param({f"{API}/%7Euser": "k1"}, f"{API}/~user/x", "k1", id="unreserved-escape-decoded"),
     ],
 )
-def test_to_31_33_to_33b_49_to_49d_matching(send, resources, url, expected_key):
+def test_requests_use_credentials_for_the_matching_resource(send, resources, url, expected_key):
     assert_matched(send, resources, url, expected_key)
 
 
@@ -616,7 +616,7 @@ def allow_all(from_url, to_url):
         ),
     ],
 )
-def test_rows_40_41_44_to_47_redirects_followed(
+def test_allowed_redirects_are_followed_with_matching_credentials(
     send, tokens, url, redirects, allow_redirect, expected
 ):
     server = Server(redirects)
@@ -678,7 +678,7 @@ def test_rows_40_41_44_to_47_redirects_followed(
         ),
     ],
 )
-def test_rows_38_39_43_47_50_51_redirects_refused(
+def test_disallowed_redirects_raise_a_credential_placement_error(
     send, token, url, redirects, allow_redirect, sent, reason, hop_origin
 ):
     server = Server(redirects)

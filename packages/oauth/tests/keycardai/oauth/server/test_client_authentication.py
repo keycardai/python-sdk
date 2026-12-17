@@ -107,7 +107,7 @@ async def test_credentials_provide_client_authentication(tmp_path, make):
             lambda tmp: web_identity(tmp),
             WebIdentityConfigurationError,
             "WebIdentity client authentication requires client_id",
-            id="web-identity--before-any-request",
+            id="web-identity-missing-client-id",
         ),
         pytest.param(
             lambda tmp: WorkloadIdentity(lambda: "token"),

@@ -561,11 +561,11 @@ class TestCachedDiscoveryConformance:
                 lambda client: client.client_credentials_grant(
                     client_id="id", client_secret="secret"
                 ),
-                id="client-credentials-",
+                id="client-credentials",
             ),
             pytest.param(
                 lambda client: client.exchange_token(subject_token="subject"),
-                id="token-exchange-",
+                id="token-exchange",
             ),
         ],
     )

@@ -1469,7 +1469,7 @@ def network_failure() -> NetworkError:
         pytest.param(undecodable(503), OAuthHttpError, 503, 5, id="503-not-gzip"),
     ],
 )
-async def test_rows_13_17_26_29_32_failure_stops_with_interval(
+async def test_polling_failure_stops_and_reports_interval(
     failure, cause_type, status, interval
 ):
     transport = FakeTransport(respond(400, PENDING), failure)

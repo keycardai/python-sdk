@@ -386,8 +386,8 @@ or an interval argument that is not an integer is a ConfigError.
 - examples/device_authorization runs the flow against a zone.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - * test(keycardai-oauth): slow_down increases accumulate across polls
-- The tests send two slow_down responses, in a row
-and with a pending between them, and expect the interval to rise by 5
+- Tests send two slow_down responses, both consecutively and with an
+authorization_pending response between them, and expect the interval to rise by 5
 each time (RFC 8628 Section 3.5). A loop that resets to
 authorization.interval + 5 fails them.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -993,17 +993,17 @@ error model and the TS typed JWKS errors.
 - fix(keycardai-oauth): evict oldest JWKS key on overflow instead of clearing the cache (#145)
 - The key cache cleared all entries when it hit max_size (10), so a verifier
 serving more than 10 kids would thrash. It now evicts the single oldest entry
-and the bound is raised to 256. Closes the remaining mechanical ECO-35 row on
-key-cache eviction (bounded plus partial eviction; exact order is
+and the bound is raised to 256. This addresses bounded, partial
+key-cache eviction (ECO-35; exact order is
 unspecified).
 - Co-authored-by: GitHub Action <action@github.com>
 
 ## 0.15.0-keycardai-oauth (2026-06-09)
 
 
-- feat(keycardai-oauth): converge JWKS caching to spec (discovery TTL, fetch timeout, inflight de-dup) (#143)
+- feat(keycardai-oauth): update JWKS caching (discovery TTL, fetch timeout, inflight de-dup) (#143)
 - Updates TokenVerifier JWKS caching and key resolution (ECO-35):
-- - discovery_ttl knob (default 1h): the discovered jwks_uri is cached with a
+- discovery_ttl knob (default 1h): the discovered jwks_uri is cached with a
   TTL and re-discovered after expiry, not for the verifier lifetime.
 - fetch_timeout knob (default 10s): bounds discovery and JWKS fetches;
   get_jwks_key gained an optional timeout argument.
@@ -1011,8 +1011,7 @@ unspecified).
   (zone, kid) share one discovery and one JWKS fetch.
 - key_ttl: per-key TTL knob renamed to the canonical key_ttl; cache_ttl
   kept as a deprecated keyword alias.
-- Key-cache eviction policy and error taxonomy (the remaining ECO-35 rows)
-need a canonical decision and are left for a follow-up.
+- Key-cache eviction policy and error taxonomy are left for an ECO-35 follow-up.
 - Co-authored-by: GitHub Action <action@github.com>
 
 ## 0.14.0-keycardai-oauth (2026-06-02)
