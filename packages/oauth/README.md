@@ -281,7 +281,8 @@ The zone answers 200 for an unknown, expired, or already revoked token, so
 success does not mean a session was revoked. An OAuth error raises
 `TokenRevocationError` with its `error` and `error_description`;
 `unsupported_token_type` means the token cannot be revoked here, such as an
-exchanged access token. The SDK does not retry.
+exchanged access token, and is not retryable unless the status is 429 or 5xx.
+The SDK does not retry.
 
 ### Token Introspection (RFC 7662)
 
@@ -855,10 +856,10 @@ operation unchanged could succeed.
 | `OAuthHttpError` | Yes | HTTP 429 (rate limit) or 5xx (server error) |
 | `OAuthHttpError` | No | HTTP 4xx (client error, except 429) |
 | `OAuthProtocolError` / `TokenExchangeError` / `RefreshGrantError` | Yes | HTTP 429 or 5xx, whatever the code |
-| `OAuthProtocolError` / `TokenExchangeError` | No | Otherwise, a code in `PERMANENT_ERROR_CODES` (`access_denied`, `expired_token`, `insufficient_authorization`, `invalid_client`) |
-| `RefreshGrantError` | No | Not 429 or 5xx, and the code is `invalid_grant` or in `PERMANENT_ERROR_CODES` |
+| `OAuthProtocolError` / `TokenExchangeError` | No | Otherwise, a code in `PERMANENT_ERROR_CODES` (`access_denied`, `expired_token`, `insufficient_authorization`, `invalid_client`, `invalid_grant`, `unsupported_token_type`) |
+| `RefreshGrantError` | No | Not 429 or 5xx, and the code is in `PERMANENT_ERROR_CODES` |
 | `DeviceAuthorizationError` | Yes | HTTP 429 or 5xx, whatever the code |
-| `DeviceAuthorizationError` | No | Not 429 or 5xx, and the code is `invalid_grant` or in `PERMANENT_ERROR_CODES` |
+| `DeviceAuthorizationError` | No | Not 429 or 5xx, and the code is in `PERMANENT_ERROR_CODES` |
 | `DevicePollError` | Yes | Always: a network error, a 429, or a 5xx stopped device polling |
 | `OAuthProtocolError` / `TokenExchangeError` | Yes | Any other OAuth error code, except `invalid_response` with a known non-2xx status other than 429 or 5xx |
 | `NetworkError` | Yes | Always: transport faults are transient, permanent failures surface as protocol or HTTP errors |
