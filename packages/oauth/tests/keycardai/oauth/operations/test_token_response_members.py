@@ -1,10 +1,4 @@
-"""Token responses keep the members Credential Placement reads.
-
-Rows are from the Token Exchange and Client Credentials specs in
-keycard-sdk-spec. Each spec's rows run against that grant's parser. Every
-grant parses with one function, so the cases no row lists run against every
-parser.
-"""
+"""Token responses preserve credential placement fields across grant parsers."""
 
 import json
 
@@ -82,20 +76,20 @@ def assert_members(token, expected):
 
 
 @pytest.mark.parametrize(("members", "expected"), row_cases(0))
-def test_rows_28_to_31_token_exchange_keeps_placement_members(members, expected):
+def test_token_exchange_keeps_placement_members(members, expected):
     assert_members(parse_token_exchange_http_response(response(members)), expected)
 
 
 @pytest.mark.parametrize(("members", "expected"), row_cases(1))
-def test_rows_5a_to_5c_client_credentials_keeps_placement_members(members, expected):
+def test_client_credentials_keeps_placement_members(members, expected):
     assert_members(parse_client_credentials_http_response(response(members)), expected)
 
 
 # Every grant parses with one function. Each case: the parser and the error
-# type it raises. ``prefix`` starts each id.
-def parsers(prefix=""):
+# type it raises.
+def parsers():
     return [
-        pytest.param(parse, error, id=f"{prefix}{name}")
+        pytest.param(parse, error, id=name)
         for parse, error, name in [
             (parse_token_exchange_http_response, OAuthProtocolError, "token-exchange"),
             (parse_client_credentials_http_response, OAuthProtocolError, "client-credentials"),
@@ -107,8 +101,8 @@ def parsers(prefix=""):
 
 
 @pytest.mark.parametrize("token_type", [7, ["Bearer"], {"type": "Bearer"}, True])
-@pytest.mark.parametrize(("parse", "error"), parsers("row-31a-"))
-def test_row_31a_token_type_that_is_not_a_string_fails_the_parse(parse, error, token_type):
+@pytest.mark.parametrize(("parse", "error"), parsers())
+def test_token_type_that_is_not_a_string_fails_the_parse(parse, error, token_type):
     with pytest.raises(error) as caught:
         parse(response({"token_type": token_type}))
     assert type(caught.value) is error

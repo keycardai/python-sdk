@@ -34,20 +34,20 @@ def a2a_client(service_config):
     [
         pytest.param(
             307, "https://other.example/rpc", (), "https://other.example:443",
-            id="row_16_307",
+            id="different-host",
         ),
         pytest.param(
             302, "https://peer.example:8443/rpc", (), "https://peer.example:8443",
-            id="row_16_302",
+            id="different-port",
         ),
-        pytest.param(307, "/next", (), None, id="row_17"),
+        pytest.param(307, "/next", (), None, id="relative"),
         pytest.param(
             307, "https://other.example/rpc", ("https://OTHER.example:443",), None,
-            id="row_18",
+            id="trusted",
         ),
         pytest.param(
             307, "http://peer.example/a2a/jsonrpc", (), "http://peer.example:80",
-            id="row_19",
+            id="scheme-downgrade",
         ),
     ],
 )

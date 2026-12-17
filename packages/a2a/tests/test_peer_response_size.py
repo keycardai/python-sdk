@@ -73,7 +73,7 @@ def peer(request, service_config, monkeypatch):
     ("encoding", "body"),
     [("identity", b"x" * 128), ("gzip", b"not a gzip body")],
 )
-async def test_row_16_refuses_redirect_before_reading_body(peer, encoding, body):
+async def test_refuses_redirect_before_reading_body(peer, encoding, body):
     call, _, _, invocation = peer
     if not invocation:
         pytest.skip("redirect rule applies only to invocation")
@@ -106,7 +106,7 @@ async def test_row_16_refuses_redirect_before_reading_body(peer, encoding, body)
 
 
 @pytest.mark.asyncio
-async def test_row_9_default_accepts_more_than_one_mib(peer):
+async def test_default_accepts_more_than_one_mib(peer):
     call, body, expected, _ = peer
     assert await call(lambda: httpx.Response(200, stream=_Chunks(body, b" " * _MIB))) == expected
 
@@ -221,7 +221,7 @@ async def test_peer_stream_reads_lazily_and_closes_on_decoded_overflow(client_ty
 
 
 @pytest.mark.asyncio
-async def test_row_10_stops_reading_on_decoded_overflow(peer):
+async def test_stops_reading_on_decoded_overflow(peer):
     call, body, _, _ = peer
     encoded = gzip.compress(body + b" " * 512)
     assert len(encoded) < 256
@@ -239,7 +239,7 @@ async def test_row_10_stops_reading_on_decoded_overflow(peer):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", [200, 429, 503])
-async def test_row_10a_preserves_status_and_classifies_retryability(peer, status):
+async def test_preserves_status_and_classifies_retryability(peer, status):
     call, body, _, invocation = peer
     with pytest.raises(ResponseBodyTooLargeError) as caught:
         await call(
@@ -252,7 +252,7 @@ async def test_row_10a_preserves_status_and_classifies_retryability(peer, status
 
 
 @pytest.mark.asyncio
-async def test_row_11_configures_peer_limit(peer):
+async def test_configures_peer_limit(peer):
     call, body, expected, _ = peer
 
     def small():
@@ -275,7 +275,7 @@ async def test_row_11_configures_peer_limit(peer):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("limit", [128, 65 * _MIB])
 @pytest.mark.parametrize("client_type", [DelegationClient, DelegationClientSync])
-async def test_row_11_token_exchange_keeps_one_mib_cap(client_type, limit, service_config, monkeypatch):
+async def test_token_exchange_keeps_one_mib_cap(client_type, limit, service_config, monkeypatch):
     seen = []
 
     def handler(request):

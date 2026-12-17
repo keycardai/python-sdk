@@ -73,14 +73,14 @@ Conventional commits, `type(scope): description`. Squash merges, so the PR title
 
 - Fill in the Docs impact line from `.github/pull_request_template.md`: `none` only when nothing an SDK user can see changed, otherwise a keycardai/docs PR or a Linear issue for the docs work. PRs opened through the API or `gh pr create --body` don't get the template, so copy the section into the body.
 
-## Spec first
+## Public requirements
 
-- Behavior changes start as a PR in keycardai/keycard-sdk-spec (`specs/<area>/<name>.md`, with a Unit Tests table of rows and a Divergences section). Implement against the merged spec's rows.
-- Name spec-driven tests after the rows of the spec's unit test table. A test for one row is `test_row_<n>_...`. A table test names the rows it holds, as `test_rows_<n>_to_<m>_...` for consecutive rows or `test_rows_<n>_and_<m>_...`, and each case id starts with `row-<n>-`. Precedent: `packages/oauth/tests/keycardai/oauth/test_device_authorization.py`. `server/test_workload_identity.py` cites its spec in the module docstring.
+- Describe the required behavior inline in comments, tests, docs, and PR descriptions. Do not reference non-public documents.
+- Name tests and parameter IDs for the behavior they verify, not for a row number.
 
 ## Testing rule
 
-- **No encoded credentials in test source.** Build `Authorization: Basic …` values when the test runs with `basic_auth` / `basic_credentials` from `packages/oauth/tests/keycardai/oauth/auth_headers.py`, `packages/starlette/tests/keycardai/starlette/auth_headers.py`, or `packages/langchain/tests/auth_headers.py` (or by base64-encoding the plain `id:secret`), never as precomputed base64 literals, including expected values in assertions. Where a spec row writes `base64("…")`, keep it as a call. Secret scanning flags `Basic <base64>` literals even when the credentials are fake.
+- **No encoded credentials in test source.** Build `Authorization: Basic …` values when the test runs with `basic_auth` / `basic_credentials` from `packages/oauth/tests/keycardai/oauth/auth_headers.py`, `packages/starlette/tests/keycardai/starlette/auth_headers.py`, or `packages/langchain/tests/auth_headers.py` (or by base64-encoding the plain `id:secret`), never as precomputed base64 literals, including expected values in assertions. Secret scanning flags `Basic <base64>` literals even when the credentials are fake.
 - Package tests, CI and examples are hermetic only: no live Keycard zone. Mock with the existing fixtures (e.g. `client_factory` injection, `packages/mcp/tests/fixtures/`). keycardai/templates' eval owns live-zone coverage.
 - `packages/mcp/tests/integration/interactive/` holds older real-zone tests gated behind `RUN_INTERACTIVE_TESTS=1` and `KEYCARD_ZONE_URL`. Do not add to them or wire them into CI.
 - `oauth`, `mcp` and `fastmcp` have a `tests/test_examples.py` that imports every example; keep examples importable without network.

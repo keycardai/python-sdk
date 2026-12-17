@@ -1,4 +1,4 @@
-"""Middleware rows of the spec's unit table, through the fake Hermes chain."""
+"""Tests for the Hermes middleware chain."""
 
 from __future__ import annotations
 
@@ -51,8 +51,7 @@ def ran(calls: list[str]):
     return tool
 
 
-# row 1
-def test_row_1_missing_sign_in_blocks_with_the_login_command(harness: Harness) -> None:
+def test_missing_sign_in_blocks_with_the_login_command(harness: Harness) -> None:
     calls: list[str] = []
     result = harness.call("calendar", ran(calls))
     assert calls == []
@@ -62,8 +61,7 @@ def test_row_1_missing_sign_in_blocks_with_the_login_command(harness: Harness) -
     assert harness.client.exchange_calls == []
 
 
-# row 2
-def test_row_2_engine_failure_returns_a_tool_result_and_never_raises(harness: Harness) -> None:
+def test_engine_failure_returns_a_tool_result_and_never_raises(harness: Harness) -> None:
     harness.store_sign_in("owner")
     harness.client.exchange_raises = None
     harness.plugin.grants.engine.build_access = _raising  # type: ignore[method-assign]
@@ -78,8 +76,7 @@ async def _raising(*args: Any, **kwargs: Any) -> Any:
     raise RuntimeError("engine down")
 
 
-# row 3
-def test_row_3_actor_id_is_used_and_user_id_never_read(harness: Harness) -> None:
+def test_actor_id_is_used_and_user_id_never_read(harness: Harness) -> None:
     harness.store_sign_in("alice", "alice-token")
     harness.store_sign_in("bob", "bob-token")
     tokens = FakeSession.bind(HERMES_SESSION_ACTOR_ID="alice", HERMES_SESSION_USER_ID="bob")
@@ -91,14 +88,12 @@ def test_row_3_actor_id_is_used_and_user_id_never_read(harness: Harness) -> None
     assert "HERMES_SESSION_USER_ID" not in harness.session.reads
 
 
-# row 4
-def test_row_4_cli_with_no_session_vars_uses_owner_actor(harness: Harness) -> None:
+def test_cli_with_no_session_vars_uses_owner_actor(harness: Harness) -> None:
     harness.store_sign_in("owner", "owner-token")
     assert harness.call("calendar", tool_reading()) == f"obo-owner-token-for-{RESOURCE}"
 
 
-# row 5
-def test_row_5_no_session_vars_and_no_owner_actor(make_harness) -> None:
+def test_no_session_vars_and_no_owner_actor(make_harness) -> None:
     settings = base_settings()
     del settings["owner_actor"]
     blocked = make_harness(settings)
@@ -110,8 +105,7 @@ def test_row_5_no_session_vars_and_no_owner_actor(make_harness) -> None:
     assert recorded.call("calendar", tool_reading()) == "ERROR:missing_identity"
 
 
-# row 6
-def test_row_6_mcp_toolset_acquires_nothing(make_harness) -> None:
+def test_mcp_toolset_acquires_nothing(make_harness) -> None:
     h = make_harness(base_settings(resources=[RESOURCE]), toolsets={"mcp_calendar": "mcp-calendar"})
 
     def tool(args: dict[str, Any]) -> str:
@@ -122,8 +116,7 @@ def test_row_6_mcp_toolset_acquires_nothing(make_harness) -> None:
     assert h.client.exchange_calls == [] and h.client.self_calls == []
 
 
-# row 7
-def test_row_7_host_isolation_refuses_to_load(tmp_path) -> None:
+def test_host_isolation_refuses_to_load(tmp_path) -> None:
     from keycardai.hermes.plugin import register
 
     from .hermes_fakes import FakePluginContext
@@ -135,8 +128,7 @@ def test_row_7_host_isolation_refuses_to_load(tmp_path) -> None:
     assert not ctx.registered_anything
 
 
-# row 11
-def test_row_11_refresh_rejected_with_invalid_grant_routes_to_sign_in(harness: Harness) -> None:
+def test_refresh_rejected_with_invalid_grant_routes_to_sign_in(harness: Harness) -> None:
     harness.store_sign_in("owner", "old", expires_in=10)
     harness.client.refresh_error = invalid_grant()
     calls: list[str] = []
@@ -146,8 +138,7 @@ def test_row_11_refresh_rejected_with_invalid_grant_routes_to_sign_in(harness: H
     assert harness.client.exchange_calls == []
 
 
-# row 12
-def test_row_12_concurrent_turns_exchange_their_own_actors_token(harness: Harness) -> None:
+def test_concurrent_turns_exchange_their_own_actors_token(harness: Harness) -> None:
     harness.store_sign_in("alice", "alice-token")
     harness.store_sign_in("bob", "bob-token")
     results: dict[str, str] = {}
@@ -172,8 +163,7 @@ def test_row_12_concurrent_turns_exchange_their_own_actors_token(harness: Harnes
     }
 
 
-# row 13
-def test_row_13_sync_threadpool_and_async_tools_see_the_context(harness: Harness) -> None:
+def test_sync_threadpool_and_async_tools_see_the_context(harness: Harness) -> None:
     harness.store_sign_in("owner", "owner-token")
     expected = f"obo-owner-token-for-{RESOURCE}"
 
@@ -192,8 +182,7 @@ def test_row_13_sync_threadpool_and_async_tools_see_the_context(harness: Harness
     assert harness.call("calendar", asynchronous) == expected
 
 
-# row 14
-def test_row_14_denied_grant_with_authorization_url_blocks(make_harness) -> None:
+def test_denied_grant_with_authorization_url_blocks(make_harness) -> None:
     h = make_harness(base_settings(authorization_url="https://consent.example.test/grant"))
     h.store_sign_in("owner")
     h.client.denied_resources.add(OTHER)
@@ -204,15 +193,13 @@ def test_row_14_denied_grant_with_authorization_url_blocks(make_harness) -> None
     assert "https://consent.example.test/grant" in result
 
 
-# row 15
-def test_row_15_as_self_with_denied_grant_records_and_runs(make_harness) -> None:
+def test_as_self_with_denied_grant_records_and_runs(make_harness) -> None:
     h = make_harness(base_settings(default_pattern="as_self", authorization_url="https://consent.example.test"))
     h.client.self_granted = False
     assert h.call("calendar", tool_reading()).startswith("RESOURCE_ERROR:")
 
 
-# row 16
-def test_row_16_grant_and_agrant_outside_a_run(harness: Harness) -> None:
+def test_grant_and_agrant_outside_a_run(harness: Harness) -> None:
     harness.store_sign_in("owner", "owner-token")
     with grant(tool_name="calendar"):
         assert get_access_context().access(RESOURCE).access_token == f"obo-owner-token-for-{RESOURCE}"
@@ -228,8 +215,7 @@ def test_row_16_grant_and_agrant_outside_a_run(harness: Harness) -> None:
         get_access_context()
 
 
-# row 17
-def test_row_17_post_gateway_admission_asks_for_sign_in(make_harness) -> None:
+def test_post_gateway_admission_asks_for_sign_in(make_harness) -> None:
     h = make_harness(base_settings(sign_in_on_admission=True))
     hook = h.ctx.hooks["post_gateway_admission"][0]
     # Hermes consumes a message only for {"action": "handled"} (gateway/run_inbound_consumer.py:53-58).
@@ -255,8 +241,7 @@ def test_sign_ins_of_colliding_actor_ids_never_share_a_file(harness: Harness) ->
     assert store.load("bob") is None
 
 
-# row 18
-def test_row_18_near_expiry_refreshes_as_the_public_client_then_exchanges(harness: Harness) -> None:
+def test_near_expiry_refreshes_as_the_public_client_then_exchanges(harness: Harness) -> None:
     harness.store_sign_in("owner", "old", expires_in=10, client_id="public-7")
     result = harness.call("calendar", tool_reading())
     assert len(harness.client.refresh_calls) == 1
@@ -267,8 +252,7 @@ def test_row_18_near_expiry_refreshes_as_the_public_client_then_exchanges(harnes
     assert harness.client.exchange_calls[0].subject_token == "access-1"
 
 
-# row 19
-def test_row_19_rotated_refresh_token_is_stored_by_rename_at_0600(harness: Harness) -> None:
+def test_rotated_refresh_token_is_stored_by_rename_at_0600(harness: Harness) -> None:
     harness.store_sign_in("owner", "old", expires_in=10)
     path = harness.plugin.grants.store.path("owner")
     inode_before = path.stat().st_ino
@@ -287,8 +271,7 @@ def test_row_19_rotated_refresh_token_is_stored_by_rename_at_0600(harness: Harne
     assert not list(path.parent.glob(".*.tmp"))
 
 
-# row 20 (threads)
-def test_row_20_two_threads_share_one_refresh(harness: Harness) -> None:
+def test_two_threads_share_one_refresh(harness: Harness) -> None:
     harness.store_sign_in("owner", "old", expires_in=10)
     harness.client.refresh_delay = 0.2
     results: list[str] = []
@@ -317,8 +300,7 @@ def _other_process_refreshes(home: str, zone: str, hold: float, locked: Any) -> 
         store.save("owner", SignIn("public-1", "refresh-other", "access-other", time.time() + 3600))
 
 
-# row 20 (processes)
-def test_row_20_two_processes_share_one_refresh(harness: Harness) -> None:
+def test_two_processes_share_one_refresh(harness: Harness) -> None:
     harness.store_sign_in("owner", "old", expires_in=10)
     store = harness.plugin.grants.store
     ctx = multiprocessing.get_context("spawn")
@@ -636,9 +618,8 @@ def test_agrant_refresh_client_does_not_outlive_its_loop(harness: Harness, monke
     assert not harness.plugin.grants._engine_public
 
 
-# row 21
 @pytest.mark.parametrize("error", [network_error(), server_error()])
-def test_row_21_other_refresh_failures_are_per_resource_and_leave_the_store(harness: Harness, error) -> None:
+def test_other_refresh_failures_are_per_resource_and_leave_the_store(harness: Harness, error) -> None:
     harness.store_sign_in("owner", "old", expires_in=10)
     before = harness.plugin.grants.store.path("owner").read_text()
     harness.client.refresh_error = error
@@ -647,8 +628,7 @@ def test_row_21_other_refresh_failures_are_per_resource_and_leave_the_store(harn
     assert harness.client.exchange_calls == []
 
 
-# row 24
-def test_row_24_impersonate_without_an_actors_entry(make_harness) -> None:
+def test_impersonate_without_an_actors_entry(make_harness) -> None:
     h = make_harness(base_settings(default_pattern="impersonate", actors={"alice": "user-alice"}))
     tokens = FakeSession.bind(HERMES_SESSION_ACTOR_ID="alice")
     try:
@@ -661,7 +641,6 @@ def test_row_24_impersonate_without_an_actors_entry(make_harness) -> None:
     assert len(h.client.impersonate_calls) == 1 and h.client.exchange_calls == []
 
 
-# row 26
 @pytest.mark.parametrize(
     ("settings", "named"),
     [
@@ -670,7 +649,7 @@ def test_row_24_impersonate_without_an_actors_entry(make_harness) -> None:
         ({**base_settings(), "sign_in_resource": None}, "sign_in_resource"),
     ],
 )
-def test_row_26_misconfiguration_names_the_setting_and_registers_nothing(tmp_path, settings, named) -> None:
+def test_misconfiguration_names_the_setting_and_registers_nothing(tmp_path, settings, named) -> None:
     from keycardai.hermes.plugin import register
 
     from .hermes_fakes import FakePluginContext
@@ -682,7 +661,7 @@ def test_row_26_misconfiguration_names_the_setting_and_registers_nothing(tmp_pat
     assert not ctx.registered_anything
 
 
-def test_row_26_missing_secret_names_the_setting(tmp_path) -> None:
+def test_missing_secret_names_the_setting(tmp_path) -> None:
     from keycardai.hermes.plugin import register
 
     from .hermes_fakes import FakePluginContext
@@ -693,8 +672,7 @@ def test_row_26_missing_secret_names_the_setting(tmp_path) -> None:
     assert not ctx.registered_anything
 
 
-# row 27
-def test_row_27_empty_actor_is_owner_actor(harness: Harness) -> None:
+def test_empty_actor_is_owner_actor(harness: Harness) -> None:
     harness.store_sign_in("owner", "owner-token")
     tokens = FakeSession.bind(HERMES_SESSION_ACTOR_ID="")
     try:
@@ -703,8 +681,7 @@ def test_row_27_empty_actor_is_owner_actor(harness: Harness) -> None:
         FakeSession.unbind(tokens)
 
 
-# row 38
-def test_row_38_empty_actor_on_a_chat_turn_never_falls_back_to_the_owner(harness: Harness) -> None:
+def test_empty_actor_on_a_chat_turn_never_falls_back_to_the_owner(harness: Harness) -> None:
     # Hermes clears the actor when another sender's message joins a running
     # turn (gateway/session_context.py:224-225); that turn is not the owner's.
     harness.store_sign_in("owner", "owner-token")
@@ -719,8 +696,7 @@ def test_row_38_empty_actor_on_a_chat_turn_never_falls_back_to_the_owner(harness
     assert harness.client.exchange_calls == []
 
 
-# row 44
-def test_row_44_empty_actor_on_an_api_server_turn_acts_as_the_owner(harness: Harness) -> None:
+def test_empty_actor_on_an_api_server_turn_acts_as_the_owner(harness: Harness) -> None:
     # api_server binds a platform but no sender (gateway/platforms/api_server.py:3557)
     # and is not a messaging surface (gateway/session_context.py:241-244).
     harness.store_sign_in("owner", "owner-token")
@@ -731,8 +707,7 @@ def test_row_44_empty_actor_on_an_api_server_turn_acts_as_the_owner(harness: Har
         FakeSession.unbind(tokens)
 
 
-# row 45
-def test_row_45_empty_actor_on_an_unknown_surface_is_missing_identity(harness: Harness) -> None:
+def test_empty_actor_on_an_unknown_surface_is_missing_identity(harness: Harness) -> None:
     # Hermes counts any surface it does not list as messaging, so the plugin fails closed.
     harness.store_sign_in("owner", "owner-token")
     calls: list[str] = []
@@ -745,8 +720,7 @@ def test_row_45_empty_actor_on_an_unknown_surface_is_missing_identity(harness: H
     assert harness.client.exchange_calls == []
 
 
-# row 28
-def test_row_28_actor_aliases_map_an_a2a_peer(make_harness) -> None:
+def test_actor_aliases_map_an_a2a_peer(make_harness) -> None:
     h = make_harness(base_settings(actor_aliases={"athena": "owner"}))
     h.store_sign_in("owner", "owner-token")
     tokens = FakeSession.bind(HERMES_SESSION_ACTOR_ID="athena")
@@ -756,8 +730,7 @@ def test_row_28_actor_aliases_map_an_a2a_peer(make_harness) -> None:
         FakeSession.unbind(tokens)
 
 
-# row 29
-def test_row_29_tool_with_no_resources_runs_with_an_empty_context(harness: Harness) -> None:
+def test_tool_with_no_resources_runs_with_an_empty_context(harness: Harness) -> None:
     def tool(args: dict[str, Any]) -> str:
         access = get_access_context()
         return "EMPTY" if not access.has_errors() and not access.get_successful_resources() else "FULL"
@@ -766,8 +739,7 @@ def test_row_29_tool_with_no_resources_runs_with_an_empty_context(harness: Harne
     assert harness.client.exchange_calls == []
 
 
-# row 35
-def test_row_35_resources_cover_built_in_tools(make_harness) -> None:
+def test_resources_cover_built_in_tools(make_harness) -> None:
     h = make_harness(base_settings(resources=[RESOURCE]))
     calls: list[str] = []
     result = h.call("terminal", ran(calls))

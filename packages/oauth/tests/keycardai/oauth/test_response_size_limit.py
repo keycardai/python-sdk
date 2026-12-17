@@ -1,9 +1,4 @@
-"""Decoded response body size limit (1 MiB) tests.
-
-Implements unit test rows 1, 1a, 1b, and 1c from specs/base.md (spec-version 11)
-and verifies the cap across sync and async transports, discovery, JWKS, token,
-device authorization, dynamic client registration, and UserInfo operations.
-"""
+"""The 1 MiB decoded response limit applies across transports and OAuth operations."""
 
 from __future__ import annotations
 
@@ -100,7 +95,7 @@ class _LocalTestServer:
 def _past_retry_delay(status: int):
     """Move the metadata clock past any retry delay the failure started.
 
-    An oversized 429 starts no delay (base row 1a), so its retry runs at once.
+    An oversized 429 starts no delay, so its retry runs at once.
     Other transient failures pace the next fetch with backoff.
     """
     if status == 429:
@@ -121,7 +116,7 @@ def _exact_limit_json_bytes() -> bytes:
 
 
 @pytest.mark.asyncio
-async def test_row_1_gzip_token_response_over_1mib_stops_reading_and_raises():
+async def test_gzip_token_response_over_1mib_stops_reading_and_raises():
     # Compressed size is tiny (~2 KiB), inflated size is > 1 MiB.
     inflated = _oversized_json_bytes(extra=512 * 1024)
     compressed = gzip.compress(inflated)
@@ -199,7 +194,7 @@ async def test_transports_advertise_only_gzip_and_deflate():
 
 
 @pytest.mark.asyncio
-async def test_row_1_streaming_stops_before_reading_remaining_chunks():
+async def test_streaming_stops_before_reading_remaining_chunks():
     chunks_yielded = 0
 
     class _CountingAsyncStream(httpx.AsyncByteStream):
@@ -280,7 +275,7 @@ def test_exact_1mib_body_succeeds_and_1mib_plus_1_fails():
         (400, False, True),
     ],
 )
-async def test_row_1a_cached_discovery_oversized_body(
+async def test_cached_discovery_oversized_body(
     status: int, expected_retryable: bool, expect_cached: bool
 ):
     oversized = b"x" * (MAX_RESPONSE_BODY_BYTES + 1)
@@ -355,7 +350,7 @@ async def test_row_1a_cached_discovery_oversized_body(
         (400, False, True),
     ],
 )
-async def test_row_1a_jwks_discovery_and_fetch_oversized_body(
+async def test_jwks_discovery_and_fetch_oversized_body(
     status: int, expected_retryable: bool, expect_cached: bool
 ):
     oversized = b"x" * (MAX_RESPONSE_BODY_BYTES + 1)
@@ -438,7 +433,7 @@ async def test_row_1a_jwks_discovery_and_fetch_oversized_body(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", [429, 503])
-async def test_row_1b_device_poll_oversized_429_and_5xx(status: int):
+async def test_device_poll_oversized_429_and_5xx(status: int):
     oversized = b"x" * (MAX_RESPONSE_BODY_BYTES + 1)
     poll_count = 0
 
@@ -511,7 +506,7 @@ async def test_row_1b_device_poll_oversized_429_and_5xx(status: int):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", [200, 400])
-async def test_row_36_wait_for_device_token_oversized_body_fails_directly(status: int):
+async def test_wait_for_device_token_oversized_body_fails_directly(status: int):
     oversized = b"x" * (MAX_RESPONSE_BODY_BYTES + 1)
 
     def handle(req: BaseHTTPRequestHandler) -> None:
@@ -559,7 +554,7 @@ async def test_row_36_wait_for_device_token_oversized_body_fails_directly(status
 
 
 @pytest.mark.asyncio
-async def test_row_1c_token_endpoint_400_oversized_body_not_retryable():
+async def test_token_endpoint_400_oversized_body_not_retryable():
     # Even if the body starts with a valid OAuth error prefix, reading stops
     # before buffering or parsing any OAuth error body.
     prefix = b'{"error":"invalid_request","error_description":"'

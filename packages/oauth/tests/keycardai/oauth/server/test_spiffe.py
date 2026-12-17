@@ -1,4 +1,4 @@
-"""SPIFFE rows 11 to 16 of specs/application-credentials/workload-identity.md."""
+"""Tests for the SPIFFE JWT-SVID source."""
 
 import subprocess
 import sys
@@ -65,7 +65,7 @@ async def workload_api(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_row_11_does_not_open_a_channel_at_construction(monkeypatch, workload_api):
+async def test_does_not_open_a_channel_at_construction(monkeypatch, workload_api):
     socket, requests, _ = workload_api
     real_channel = grpc.aio.insecure_channel
     targets = []
@@ -83,7 +83,7 @@ async def test_row_11_does_not_open_a_channel_at_construction(monkeypatch, workl
 
 
 @pytest.mark.parametrize("kwargs", [{}, {"audience": None}, {"audience": "  "}])
-def test_row_12_missing_audience(kwargs):
+def test_missing_audience(kwargs):
     with pytest.raises(WorkloadIdentityConfigurationError, match="audience") as error:
         SpiffeJwtSvidSource(**kwargs)
     assert error.value.source == "spiffe"
@@ -126,7 +126,7 @@ def test_spiffe_id_accepts_trust_domain_without_path():
 
 
 @pytest.mark.asyncio
-async def test_row_13_socket_is_discovered_at_fetch(monkeypatch, workload_api):
+async def test_socket_is_discovered_at_fetch(monkeypatch, workload_api):
     socket, _, _ = workload_api
     monkeypatch.delenv("SPIFFE_ENDPOINT_SOCKET", raising=False)
     source = SpiffeJwtSvidSource(AUDIENCE)
@@ -148,7 +148,7 @@ async def test_row_13_socket_is_discovered_at_fetch(monkeypatch, workload_api):
         ("spiffe://example.org/other", "another.opaque.token"),
     ],
 )
-async def test_row_14_fetch_returns_opaque_jwt(
+async def test_fetch_returns_opaque_jwt(
     monkeypatch, workload_api, spiffe_id, expected
 ):
     socket, requests, _ = workload_api
@@ -162,7 +162,7 @@ async def test_row_14_fetch_returns_opaque_jwt(
 
 
 @pytest.mark.asyncio
-async def test_row_15_unreachable_agent_is_retryable(tmp_path):
+async def test_unreachable_agent_is_retryable(tmp_path):
     source = SpiffeJwtSvidSource(
         AUDIENCE, socket_path=tmp_path / "absent.sock", init_timeout=0.1
     )
@@ -176,7 +176,7 @@ async def test_row_15_unreachable_agent_is_retryable(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_row_15_no_svid_for_requested_identity_is_retryable(workload_api):
+async def test_no_svid_for_requested_identity_is_retryable(workload_api):
     socket, _, _ = workload_api
     source = SpiffeJwtSvidSource(
         AUDIENCE, socket_path=socket, spiffe_id="spiffe://example.org/missing"
@@ -212,7 +212,7 @@ async def test_malformed_response_is_a_non_retryable_runtime_error(workload_api)
 
 
 @pytest.mark.asyncio
-async def test_row_16_returns_rotated_svid_on_next_fetch(workload_api):
+async def test_returns_rotated_svid_on_next_fetch(workload_api):
     socket, requests, svids = workload_api
     source = SpiffeJwtSvidSource(AUDIENCE, socket_path=socket)
     assert await source.identity_token() == "opaque.header.signature"

@@ -354,7 +354,7 @@ def _http_client_mock(json_bodies: list[dict]) -> MagicMock:
         ("?scope=openid%20offline_access", {}, ["openid offline_access"]),
     ],
 )
-async def test_row_36_authenticate_scope(monkeypatch, endpoint_query, scope_options, expected):
+async def test_authenticate_scope(monkeypatch, endpoint_query, scope_options, expected):
     _patch_callback_and_browser(monkeypatch, code="code")
     browser = MagicMock()
     monkeypatch.setattr("keycardai.oauth.pkce.client.webbrowser.open", browser)

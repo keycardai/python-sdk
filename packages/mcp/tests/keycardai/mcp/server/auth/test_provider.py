@@ -851,7 +851,7 @@ class TestAuthProviderCredentialDiscovery:
     }, clear=True)
     @patch("builtins.open", create=True)
     def test_discover_canonical_workload_identity_selector(self, mock_open, mock_client_factory):
-        """Test that the spec-canonical workload_identity selector is accepted."""
+        """Test that the workload_identity selector is accepted."""
         mock_open.return_value.__enter__.return_value.read.return_value = "test_token"
 
         auth_provider = AuthProvider(

@@ -112,7 +112,7 @@ async def test_authorization_url_parameters(oauth_storage, auth_server_metadata,
 
 
 @pytest.mark.asyncio
-async def test_row_3a_merges_authorization_endpoint_query(
+async def test_merges_authorization_endpoint_query(
     oauth_storage, auth_server_metadata, client_info, resource_url
 ):
     auth_server_metadata["authorization_endpoint"] += (

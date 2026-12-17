@@ -52,7 +52,7 @@ def headers(authorization: str | None) -> dict[bytes, bytes]:
 
 
 @pytest.mark.parametrize("opt_in", [True, False])
-async def test_row_73_default_verifier_algorithm_allowlist(monkeypatch, opt_in):
+async def test_default_verifier_algorithm_allowlist(monkeypatch, opt_in):
     vector_path = Path(__file__).parents[2] / (
         "oauth/tests/keycardai/oauth/server/ml-dsa.json"
     )
@@ -85,7 +85,7 @@ async def test_row_73_default_verifier_algorithm_allowlist(monkeypatch, opt_in):
         assert 'error="invalid_token"' in caught.value.headers["WWW-Authenticate"]
 
 
-def test_row_74_custom_verifier_with_allowlist_is_configuration_error():
+def test_custom_verifier_with_allowlist_is_configuration_error():
     with pytest.raises(ConfigError, match="custom verifier"):
         zone_authenticator(
             zone_url=ZONE, resource=RESOURCE, verify=stub_verify, allowed_algorithms=[]

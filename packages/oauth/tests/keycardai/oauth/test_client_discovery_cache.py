@@ -48,7 +48,7 @@ METADATA_WITHOUT_TOKEN_ENDPOINT = AuthorizationServerMetadata(
 
 
 @pytest.mark.parametrize("retryable", [True, False])
-def test_row_3_and_5_cached_error_traceback_does_not_grow(clock, retryable):
+def test_cached_error_traceback_does_not_grow(clock, retryable):
     cache = MetadataCache()
     error = AuthorizationServerDiscoveryError(ISSUER, cause=_transient())
     cache.store_failure(error, retryable=retryable)
@@ -61,7 +61,7 @@ def test_row_3_and_5_cached_error_traceback_does_not_grow(clock, retryable):
     assert depths == [depths[0]] * 4
 
 
-def test_row_3_expired_reader_cannot_clear_new_delay(clock):
+def test_expired_reader_cannot_clear_new_delay(clock):
     retry = MetadataRetryDelay()
     retry.record(TimeoutError("old failure"), None)
     clock.advance(2)
@@ -110,7 +110,7 @@ def test_row_3_expired_reader_cannot_clear_new_delay(clock):
         ("Thu, 01 Jan 2025 00:00:05 GMT", False),
     ],
 )
-def test_row_2_strict_http_dates_and_monotonic_delay(header, valid):
+def test_strict_http_dates_and_monotonic_delay(header, valid):
     wall = datetime(2025, 1, 1, tzinfo=UTC).timestamp()
     ticks = FakeClock(0)
     retry = MetadataRetryDelay()
@@ -147,7 +147,7 @@ def _server_error() -> OAuthHttpError:
 
 
 def assert_missing_token_endpoint(error: MissingTokenEndpointError) -> None:
-    """Spec device grant row 30 calls this a configuration error. It is also a
+    """A missing endpoint is a configuration error and a
     discovery failure, the type every other discovery failure has."""
     assert isinstance(error, ConfigError)
     assert isinstance(error, AuthorizationServerDiscoveryError)
@@ -216,7 +216,7 @@ class TestSyncClientDiscoveryCache:
         assert client._get_current_endpoints().token == DISCOVERED_TOKEN_ENDPOINT
         assert discover.call_count == 3
 
-    def test_row_1a_base_oversized_429_starts_no_delay(self, clock):
+    def test_base_oversized_429_starts_no_delay(self, clock):
         oversized = ResponseBodyTooLargeError(status_code=429, operation="GET metadata")
         client, discover = self._client([oversized, METADATA])
 
@@ -231,7 +231,7 @@ class TestSyncClientDiscoveryCache:
     @pytest.mark.parametrize("status", [429, 503])
     @pytest.mark.parametrize("delay", [5, 120])
     @pytest.mark.parametrize("http_date", [False, True])
-    def test_row_2_base_retry_after(self, clock, status, delay, http_date):
+    def test_base_retry_after(self, clock, status, delay, http_date):
         header = formatdate(1_000_000 + delay, usegmt=True) if http_date else str(delay)
         failure = OAuthHttpError(status, headers={"rEtRy-AfTeR": header})
         client, discover = self._client([failure, METADATA])
@@ -249,7 +249,7 @@ class TestSyncClientDiscoveryCache:
 
     @pytest.mark.parametrize("failure", [_transient(), _server_error()])
     @pytest.mark.parametrize("jitter", [0.8, 1.2])
-    def test_row_3_base_increasing_capped_delays(self, clock, failure, jitter):
+    def test_base_increasing_capped_delays(self, clock, failure, jitter):
         client, discover = self._client([failure] * 8 + [METADATA])
         with patch("random.uniform", return_value=jitter):
             for count in range(1, 9):
@@ -263,7 +263,7 @@ class TestSyncClientDiscoveryCache:
                 clock.advance(0.001)
         assert client._get_current_endpoints().token == DISCOVERED_TOKEN_ENDPOINT
 
-    def test_row_4_base_success_resets_backoff(self, clock):
+    def test_base_success_resets_backoff(self, clock):
         client, discover = self._client(
             [_transient(), _transient(), METADATA, _transient(), METADATA],
             discovery_ttl=10.0,
@@ -321,7 +321,7 @@ class TestSyncClientDiscoveryCache:
         assert client._get_current_endpoints().token == DISCOVERED_TOKEN_ENDPOINT
         assert discover.call_count == 2
 
-    def test_row_5_base_missing_token_endpoint_is_typed_and_remembered(self, clock):
+    def test_base_missing_token_endpoint_is_typed_and_remembered(self, clock):
         client, discover = self._client(
             [METADATA_WITHOUT_TOKEN_ENDPOINT, METADATA], negative_ttl=60
         )
@@ -513,7 +513,7 @@ class TestAsyncClientDiscoveryCache:
         assert discover.call_count == 1
 
     @pytest.mark.asyncio
-    async def test_row_6_base_caller_deadline_does_not_start_backoff(self, clock):
+    async def test_base_caller_deadline_does_not_start_backoff(self, clock):
         started, release = asyncio.Event(), asyncio.Event()
 
         async def slow_discover():
@@ -561,15 +561,15 @@ class TestCachedDiscoveryConformance:
                 lambda client: client.client_credentials_grant(
                     client_id="id", client_secret="secret"
                 ),
-                id="client-credentials-row-7",
+                id="client-credentials",
             ),
             pytest.param(
                 lambda client: client.exchange_token(subject_token="subject"),
-                id="token-exchange-row-8",
+                id="token-exchange",
             ),
         ],
     )
-    def test_row_7_client_credentials_row_8_token_exchange(self, clock, operation):
+    def test_client_credentials_and_token_exchange(self, clock, operation):
         transport = Mock()
         transport.request_raw.side_effect = [
             _transient(),
@@ -585,7 +585,7 @@ class TestCachedDiscoveryConformance:
         assert operation(client).access_token == "ok"
         assert transport.request_raw.call_count == 3
 
-    def test_row_11_authorization_server_discovery_cached_only(self, clock):
+    def test_authorization_server_discovery_cached_only(self, clock):
         transport = Mock()
         transport.request_raw.side_effect = [
             HttpResponse(503, {"retry-after": "5"}, b""),

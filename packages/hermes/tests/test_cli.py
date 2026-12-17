@@ -83,8 +83,7 @@ def test_login_and_refresh_use_public_grants_without_legacy_warnings(
     assert all("client_secret" not in form for form in grant_forms)
 
 
-# row 9
-def test_row_9_login_registers_once_runs_the_device_flow_and_stores_0600(harness: Harness) -> None:
+def test_login_registers_once_runs_the_device_flow_and_stores_0600(harness: Harness) -> None:
     before = files_under(harness.home)
     code, out, err = harness.cli("login", "--actor", "A")
     assert code == 0 and out == ""
@@ -110,8 +109,7 @@ def test_row_9_login_registers_once_runs_the_device_flow_and_stores_0600(harness
     assert stat.S_IMODE(store.dir.parent.stat().st_mode) == 0o700
 
 
-# row 10
-def test_row_10_verify_sign_in_mismatch_stores_nothing_and_names_neither_account(make_harness) -> None:
+def test_verify_sign_in_mismatch_stores_nothing_and_names_neither_account(make_harness) -> None:
     h = make_harness(base_settings(verify_sign_in=True, actors={"A": "user-expected"}))
     h.client.userinfo_sub = "user-other"
     code, out, err = h.cli("login", "--actor", "A")
@@ -128,16 +126,14 @@ def test_verify_sign_in_match_stores(make_harness) -> None:
     assert h.plugin.grants.store.load("A") is not None
 
 
-# row 22
-def test_row_22_login_without_a_refresh_token_stores_nothing(harness: Harness) -> None:
+def test_login_without_a_refresh_token_stores_nothing(harness: Harness) -> None:
     harness.client.device_refresh_token = None
     code, out, err = harness.cli("login", "--actor", "A")
     assert code == 1 and out == "" and "refresh token" in err
     assert harness.plugin.grants.store.load("A") is None
 
 
-# row 23
-def test_row_23_login_defaults_to_owner_actor_and_reuses_the_client(harness: Harness) -> None:
+def test_login_defaults_to_owner_actor_and_reuses_the_client(harness: Harness) -> None:
     assert harness.cli("login")[0] == 0
     assert harness.plugin.grants.store.load("owner") is not None
     assert harness.cli("login", "--actor", "B")[0] == 0
@@ -160,8 +156,7 @@ def test_login_without_any_actor_fails(make_harness) -> None:
     assert code == 1 and "--actor" in err
 
 
-# row 25
-def test_row_25_token_writes_only_the_token_then_fails_cleanly(harness: Harness) -> None:
+def test_token_writes_only_the_token_then_fails_cleanly(harness: Harness) -> None:
     harness.store_sign_in("owner", "owner-token")
     code, out, err = harness.cli("token", RESOURCE)
     assert (code, out, err) == (0, f"obo-owner-token-for-{RESOURCE}\n", "")
@@ -176,8 +171,7 @@ def test_token_without_a_sign_in_fails_with_the_login_command(harness: Harness) 
     assert code == 1 and out == "" and "hermes keycard login --actor nobody" in err
 
 
-# row 33
-def test_row_33_token_as_self_uses_client_credentials_and_reads_no_sign_in(harness: Harness) -> None:
+def test_token_as_self_uses_client_credentials_and_reads_no_sign_in(harness: Harness) -> None:
     code, out, err = harness.cli("token", RESOURCE, "--as-self")
     assert (code, out, err) == (0, f"self-for-{RESOURCE}\n", "")
     assert len(harness.client.self_calls) == 1

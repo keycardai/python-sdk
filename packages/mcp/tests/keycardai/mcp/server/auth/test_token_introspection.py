@@ -142,7 +142,7 @@ def assert_post(wire, bearer_header, credential_id, *, issuer=ISSUER, timeout=10
 
 
 @pytest.mark.parametrize("opt_in", [True, False])
-def test_row_26_provider_algorithm_allowlist(monkeypatch, opt_in):
+def test_provider_algorithm_allowlist(monkeypatch, opt_in):
     vector_path = Path(__file__).parents[6] / (
         "oauth/tests/keycardai/oauth/server/ml-dsa.json"
     )
@@ -197,7 +197,7 @@ def assert_unavailable(response):
 
 
 @pytest.mark.parametrize("discovered", [False, True], ids=["explicit", "discovered"])
-def test_row_18_active_token_passes_with_application_credential(
+def test_active_token_passes_with_application_credential(
     protected_client, bearer, monkeypatch, discovered
 ):
     wire = Wire(reply({"active": True, "client_id": "introspection-claim"}))
@@ -216,7 +216,7 @@ def test_row_18_active_token_passes_with_application_credential(
     assert_post(wire, headers, "resource-server")
 
 
-def test_row_18_zone_keyed_credential_and_timeout(protected_client, bearer):
+def test_zone_keyed_credential_and_timeout(protected_client, bearer):
     wire = Wire(reply({"active": True}))
     credential = ClientSecret(
         {
@@ -244,7 +244,7 @@ def test_row_18_zone_keyed_credential_and_timeout(protected_client, bearer):
     [RESOURCE, ["https://other.example.com/mcp", RESOURCE]],
     ids=["resource", "later-audience"],
 )
-def test_row_19_inactive_token_does_not_reach_handler(
+def test_inactive_token_does_not_reach_handler(
     protected_client, bearer, audience
 ):
     wire = Wire(reply({"active": False}))
@@ -278,7 +278,7 @@ def test_row_19_inactive_token_does_not_reach_handler(
         "metadata",
     ],
 )
-def test_row_20_introspection_failure_returns_503(
+def test_introspection_failure_returns_503(
     protected_client, bearer, failure, missing_endpoint
 ):
     wire = Wire(failure, missing_endpoint=missing_endpoint)
@@ -292,7 +292,7 @@ def test_row_20_introspection_failure_returns_503(
     assert handled == []
 
 
-def test_row_20_introspection_logs_each_distinct_failure_once(
+def test_introspection_logs_each_distinct_failure_once(
     protected_client, bearer, caplog
 ):
     wire = Wire(
@@ -327,7 +327,7 @@ def test_row_20_introspection_logs_each_distinct_failure_once(
     ],
     ids=["default", "disabled", "invalid-token"],
 )
-def test_row_21_no_introspection_when_disabled_or_locally_invalid(
+def test_no_introspection_when_disabled_or_locally_invalid(
     protected_client, bearer, options, issuer, status
 ):
     wire = Wire()
@@ -339,7 +339,7 @@ def test_row_21_no_introspection_when_disabled_or_locally_invalid(
     assert handled == (["other-client"] if status == 200 else [])
 
 
-def test_row_22_same_token_introspected_on_each_request(protected_client, bearer):
+def test_same_token_introspected_on_each_request(protected_client, bearer):
     wire = Wire(reply({"active": True}), reply({"active": False}))
     client, handled = protected_client(
         provider(wire, introspect=True, application_credential=CREDENTIAL)
@@ -362,7 +362,7 @@ def test_row_22_same_token_introspected_on_each_request(protected_client, bearer
     ],
     ids=["missing", "no-client-authentication", "not-zone-keyed"],
 )
-def test_row_23_invalid_credentials_fail_at_construction(multi_zone, credential, match):
+def test_invalid_credentials_fail_at_construction(multi_zone, credential, match):
     with (
         patch.dict("os.environ", {}, clear=True),
         pytest.raises(ConfigError, match=match),
@@ -376,7 +376,7 @@ def test_row_23_invalid_credentials_fail_at_construction(multi_zone, credential,
         )
 
 
-def test_row_24_no_introspection_request_for_zone_without_credential(
+def test_no_introspection_request_for_zone_without_credential(
     protected_client, bearer
 ):
     wire = Wire()
@@ -398,12 +398,12 @@ def test_row_24_no_introspection_request_for_zone_without_credential(
 @pytest.mark.parametrize(
     ("introspection", "status"),
     [
-        pytest.param(reply({"active": True}), 403, id="row-25-active"),
-        pytest.param(reply({"active": False}), 401, id="row-25a-inactive"),
-        pytest.param(reply({}, 500), 503, id="row-25b-unavailable"),
+        pytest.param(reply({"active": True}), 403, id="active"),
+        pytest.param(reply({"active": False}), 401, id="inactive"),
+        pytest.param(reply({}, 500), 503, id="unavailable"),
     ],
 )
-def test_rows_25_and_25a_and_25b_scope_check_follows_introspection(
+def test_scope_check_follows_introspection(
     protected_client, bearer, introspection, status
 ):
     wire = Wire(introspection)

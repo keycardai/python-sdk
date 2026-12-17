@@ -31,13 +31,13 @@ class TestAudienceList:
     @pytest.mark.parametrize(
         ("aud", "accepted"),
         [
-            pytest.param("resource-b", True, id="test_row_8a_scalar_match"),
-            pytest.param("resource-c", False, id="test_row_8b_scalar_mismatch"),
+            pytest.param("resource-b", True, id="test_scalar_match"),
+            pytest.param("resource-c", False, id="test_scalar_mismatch"),
             pytest.param(
-                ["resource-c", "resource-b"], True, id="test_row_8c_array_match"
+                ["resource-c", "resource-b"], True, id="test_array_match"
             ),
             pytest.param(
-                ["resource-c", "resource-d"], False, id="test_row_8d_array_mismatch"
+                ["resource-c", "resource-d"], False, id="test_array_mismatch"
             ),
         ],
     )
@@ -816,7 +816,7 @@ class TestSymmetricJwksKey:
     @pytest.mark.asyncio
     @patch("keycardai.oauth.utils.jwt.HttpxAsyncTransport")
     @patch("keycardai.oauth.utils.jwt.ClientConfig")
-    async def test_row_22_oct_only_kid_is_key_not_found(
+    async def test_oct_only_kid_is_key_not_found(
         self, mock_config_class, mock_transport_class
     ):
         mock_response = Mock()

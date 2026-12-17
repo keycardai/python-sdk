@@ -7,7 +7,6 @@ it to the tool as a non-throwing `AccessContext`; surfaces the tool-call
 boundary does not reach (MCP servers, CLIs, scripts) get the same credentials
 through a stdio MCP relay and `hermes keycard token`.
 
-The contract is the [Hermes Agent integration spec](https://github.com/keycardai/keycard-sdk-spec/blob/main/specs/framework-integrations/hermes.md).
 The package is experimental: it writes down what a reference deployment already
 runs, and ships only what works without upstream Hermes changes.
 
@@ -211,5 +210,5 @@ with mock_access_context(resource_tokens={"https://calendar.example.com": "tok"}
     assert "tok" in calendar_search("standup")
 ```
 
-See `TESTING.md` for the test matrix against the spec and `examples/profile`
+See `TESTING.md` for the test coverage and `examples/profile`
 for a complete profile.

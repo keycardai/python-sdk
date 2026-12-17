@@ -51,7 +51,7 @@ def create_discovery_service(oauth_storage, client_factory=None):
 
 
 @pytest.mark.asyncio
-async def test_row_12_plaintext_issuer_sends_no_request(oauth_storage):
+async def test_plaintext_issuer_sends_no_request(oauth_storage):
     factory = MagicMock()
     service = create_discovery_service(oauth_storage, factory)
     with pytest.raises(ConfigError, match="issuer.*HTTPS"):
@@ -63,7 +63,7 @@ async def test_row_12_plaintext_issuer_sends_no_request(oauth_storage):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("issuer", ["http://localhost:8080", "http://[::1]:3000"])
-async def test_row_12b_loopback_discovery(oauth_storage, issuer):
+async def test_loopback_discovery(oauth_storage, issuer):
     metadata = {"issuer": issuer, "registration_endpoint": f"{issuer}/register"}
     mock_client = MagicMock(spec=AsyncClient)
     mock_client.__aenter__.return_value = mock_client

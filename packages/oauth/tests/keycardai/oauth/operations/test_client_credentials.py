@@ -155,7 +155,7 @@ class TestClientCredentialsOperations:
 
         assert exc_info.value.reason == "policy_denied"
 
-    def test_row_6a_denial_preserves_reason(self):
+    def test_denial_preserves_reason(self):
         body = {
             "error": "access_denied",
             "error_description": "Denied",
@@ -170,7 +170,7 @@ class TestClientCredentialsOperations:
         assert exc_info.value.error_description == "Denied"
         assert exc_info.value.retryable is False
 
-    def test_row_6b_denial_without_reason_leaves_it_none(self):
+    def test_denial_without_reason_leaves_it_none(self):
         body = {"error": "access_denied", "error_description": "Denied"}
         response = HttpResponse(status=400, headers={}, body=json.dumps(body).encode())
 

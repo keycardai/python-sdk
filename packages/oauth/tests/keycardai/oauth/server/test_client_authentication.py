@@ -1,8 +1,4 @@
-"""Client authentication on ClientSecret, WebIdentity, and WorkloadIdentity.
-
-Test ids name the credential spec and its unit test row
-(specs/application-credentials/*.md in the Keycard SDK spec).
-"""
+"""Client authentication on ClientSecret, WebIdentity, and WorkloadIdentity."""
 
 import base64
 import json
@@ -111,7 +107,7 @@ async def test_credentials_provide_client_authentication(tmp_path, make):
             lambda tmp: web_identity(tmp),
             WebIdentityConfigurationError,
             "WebIdentity client authentication requires client_id",
-            id="web-identity-row-8-before-any-request",
+            id="web-identity-missing-client-id",
         ),
         pytest.param(
             lambda tmp: WorkloadIdentity(lambda: "token"),
@@ -136,7 +132,7 @@ async def test_require_client_authenticator_refuses(tmp_path, make, error_type, 
     assert isinstance(exc.value, ConfigError)
 
 
-async def test_row_9_client_authentication_shows_names_not_values():
+async def test_client_authentication_shows_names_not_values():
     auth = ClientAuthentication(
         headers={"Authorization": basic("cid", "secret")},
         form_fields={"client_assertion": "signed.jwt.value"},
@@ -156,19 +152,19 @@ async def test_row_9_client_authentication_shows_names_not_values():
 @pytest.mark.parametrize(
     ("credentials", "expected"),
     [
-        pytest.param(("cid", "secret"), basic("cid", "secret"), id="row-7-single-zone"),
+        pytest.param(("cid", "secret"), basic("cid", "secret"), id="single-zone"),
         pytest.param(
             {
                 ISSUER: ("zone1-id", "zone1-secret"),
                 "https://zone2.keycard.cloud": ("zone2-id", "zone2-secret"),
             },
             basic("zone1-id", "zone1-secret"),
-            id="row-7-configured-zone",
+            id="configured-zone",
         ),
         pytest.param(
             ("ua:client", "a b+%41"),
             basic("ua%3Aclient", "a%20b%2B%2541"),
-            id="row-8-encoding",
+            id="encoding",
         ),
     ],
 )
@@ -180,7 +176,7 @@ async def test_client_secret_basic_header(credentials, expected):
     assert auth == ClientAuthentication(headers={"Authorization": expected})
 
 
-async def test_client_secret_row_4_unknown_zone_fails_closed():
+async def test_client_secret_unknown_zone_fails_closed():
     credential = ClientSecret({"https://zone2.keycard.cloud": ("id", "secret")})
 
     with pytest.raises(ConfigError, match=exactly(f"ClientSecret has no credentials for {ISSUER}")):
@@ -193,13 +189,13 @@ async def test_client_secret_row_4_unknown_zone_fails_closed():
 @pytest.mark.parametrize(
     ("endpoint", "audience_config"),
     [
-        pytest.param(DEVICE_ENDPOINT, None, id="row-7-device-endpoint"),
+        pytest.param(DEVICE_ENDPOINT, None, id="device-endpoint"),
         pytest.param(TOKEN_ENDPOINT, None, id="token-endpoint"),
         # audience_config has no effect on any path today, so this row guards
         # client authentication against a future use of it.
-        pytest.param(DEVICE_ENDPOINT, "https://other.example.com", id="row-9-string"),
+        pytest.param(DEVICE_ENDPOINT, "https://other.example.com", id="string"),
         pytest.param(
-            DEVICE_ENDPOINT, {ISSUER: "https://other.example.com"}, id="row-9-per-zone"
+            DEVICE_ENDPOINT, {ISSUER: "https://other.example.com"}, id="per-zone"
         ),
     ],
 )
@@ -245,13 +241,13 @@ async def test_web_identity_each_call_signs_a_new_assertion(tmp_path):
             None,
             DEVICE_ENDPOINT,
             "WebIdentity client authentication requires client_id",
-            id="row-8-no-client_id",
+            id="no-client_id",
         ),
         pytest.param(
             "",
             DEVICE_ENDPOINT,
             "WebIdentity client authentication requires client_id",
-            id="row-8-empty-client_id",
+            id="empty-client_id",
         ),
         pytest.param(
             "registered-client",
@@ -286,7 +282,7 @@ def exchange_client() -> MagicMock:
             "registered-client",
             {"resource_client_id": "context-client"},
             "context-client",
-            id="row-10-auth-context-wins",
+            id="auth-context-wins",
         ),
         pytest.param("registered-client", None, "registered-client", id="option"),
         pytest.param(
@@ -298,7 +294,7 @@ def exchange_client() -> MagicMock:
         pytest.param(None, {"resource_client_id": "context-client"}, "context-client", id="context"),
     ],
 )
-async def test_web_identity_row_10_token_exchange_client_id(
+async def test_web_identity_token_exchange_client_id(
     tmp_path, client_id, auth_info, expected_iss
 ):
     credential = web_identity(tmp_path, client_id=client_id)
@@ -380,7 +376,7 @@ async def test_web_identity_set_client_config_without_a_client_id(tmp_path):
         pytest.param(
             None,
             {"client_assertion": "platform-token", "client_assertion_type": JWT_BEARER},
-            id="row-4b-without-client_id",
+            id="without-client_id",
         ),
         pytest.param(
             "app-credential-id",
@@ -389,12 +385,12 @@ async def test_web_identity_set_client_config_without_a_client_id(tmp_path):
                 "client_assertion_type": JWT_BEARER,
                 "client_id": "app-credential-id",
             },
-            id="row-4b-with-client_id",
+            id="with-client_id",
         ),
     ],
 )
 async def test_workload_identity_rows_4b_and_4c_form_fields(client_id, expected):
-    # "platform-token" is not a JWT. Row 4c: it goes out unchanged.
+    # "platform-token" is not a JWT. It goes out unchanged.
     credential = WorkloadIdentity(lambda: "platform-token", client_id=client_id)
 
     auth = await credential.client_authentication(issuer=ISSUER, endpoint=TOKEN_ENDPOINT)

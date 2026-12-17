@@ -22,8 +22,8 @@ from keycardai.oauth.types.models import (
 class TestDiscoveryOperations:
     """Test discovery operation functions directly."""
 
-    def test_row_14_introspection_fields_are_typed(self):
-        """Authorization Server Discovery v7, row 14."""
+    def test_introspection_fields_are_typed(self):
+        """Discovery parses optional endpoint metadata."""
         methods = ["client_secret_basic", "client_secret_post", "private_key_jwt"]
         endpoint = "https://auth.example.com/oauth/2/introspect"
         metadata = parse_discovery_http_response(HttpResponse(
@@ -40,8 +40,8 @@ class TestDiscoveryOperations:
         assert metadata.introspection_endpoint == endpoint
         assert metadata.introspection_endpoint_auth_methods_supported == methods
 
-    def test_row_15_introspection_fields_are_optional(self):
-        """Authorization Server Discovery v7, row 15."""
+    def test_introspection_fields_are_optional(self):
+        """Discovery parses optional endpoint metadata."""
         metadata = parse_discovery_http_response(HttpResponse(
             status=200,
             headers={},
@@ -190,19 +190,19 @@ class TestDiscoveryOperations:
                 b'{"issuer": "https://auth.example.com", '
                 b'"device_authorization_endpoint": "https://auth.example.com/device"}',
                 "https://auth.example.com/device",
-                id="row-9-present",
+                id="present",
             ),
             pytest.param(
                 b'{"issuer": "https://auth.example.com"}',
                 None,
-                id="row-10-absent",
+                id="absent",
             ),
         ],
     )
     def test_parse_discovery_http_response_types_device_authorization_endpoint(
         self, body, expected
     ):
-        """Spec rows 9 and 10: the RFC 8628 endpoint is typed, and optional."""
+        """The RFC 8628 endpoint is typed, and optional."""
         http_response = HttpResponse(
             status=200, headers={"Content-Type": "application/json"}, body=body
         )

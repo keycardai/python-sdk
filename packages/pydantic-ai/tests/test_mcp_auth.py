@@ -117,7 +117,6 @@ def unwrap(exc: BaseException) -> BaseException:
     return exc
 
 
-# Row 47
 async def test_two_tool_calls_in_one_run_acquire_once(mcp_url: str) -> None:
     stub = StubExchangeClient()
     agent = make_agent(grant_with(stub), mcp_url, times=2)
@@ -127,7 +126,7 @@ async def test_two_tool_calls_in_one_run_acquire_once(mcp_url: str) -> None:
     assert all(b == f"Bearer obo-tok-for-{MCP_RESOURCE}" for b in SEEN_BEARERS)
 
 
-# Row 49: the capability itself acquires nothing for the MCP tools.
+# The capability itself acquires nothing for the MCP tools.
 async def test_tool_resources_callable_keeps_the_capability_from_acquiring_for_mcp_tools(
     mcp_url: str,
 ) -> None:
@@ -150,7 +149,6 @@ async def test_without_tool_resources_the_capability_also_acquires_default_resou
     )
 
 
-# Row 48
 async def test_reacquires_within_the_skew_and_never_sends_the_expired_token(
     mcp_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -267,7 +265,7 @@ async def test_concurrent_first_requests_share_one_acquisition() -> None:
     )
 
 
-# Row 46, MCP half: a durability capability raises even where in_durable_context is false.
+# MCP half: a durability capability raises even where in_durable_context is false.
 async def test_durability_capability_fails_mcp_auth_before_acquiring() -> None:
     from pydantic_ai.durable_exec import BaseDurabilityCapability
     from pydantic_ai.durable_exec._spec import DurabilityEngineSpec

@@ -1,4 +1,4 @@
-"""Unit rows from specs/oauth-client/token-introspection.md."""
+"""Tests for OAuth token introspection."""
 
 import base64
 import json
@@ -103,7 +103,7 @@ def form(request: HttpRequest) -> dict[str, list[str]]:
 
 
 @pytest.mark.parametrize("use_context", [False, True])
-async def test_row_1_client_secret_posts_basic_to_discovered_endpoint(
+async def test_client_secret_posts_basic_to_discovered_endpoint(
     introspection, use_context
 ):
     introspect, requests, timeouts = introspection(
@@ -148,7 +148,7 @@ async def test_auto_registration_requires_token_endpoint_before_registering(intr
     "auth",
     [BasicAuth("client", "secret"), MultiZoneBasicAuth({ISSUER: ("client", "secret")})],
 )
-async def test_row_1_client_basic_auth_strategy_authenticates_introspection(
+async def test_client_basic_auth_strategy_authenticates_introspection(
     introspection, auth
 ):
     introspect, requests, _ = introspection(response({"active": False}), auth=auth)
@@ -162,7 +162,7 @@ async def test_row_1_client_basic_auth_strategy_authenticates_introspection(
     assert form(post) == {"token": ["token"]}
 
 
-async def test_row_2_private_jwt_authenticates_with_issuer_as_audience(
+async def test_private_jwt_authenticates_with_issuer_as_audience(
     introspection, tmp_path
 ):
     credential = WebIdentity(
@@ -197,7 +197,7 @@ async def test_row_2_private_jwt_authenticates_with_issuer_as_audience(
     assert fields == {"token": ["token"], "client_assertion_type": [JWT_BEARER]}
 
 
-async def test_row_2_workload_assertion_is_forwarded_unchanged(introspection):
+async def test_workload_assertion_is_forwarded_unchanged(introspection):
     introspect, requests, _ = introspection(response({"active": False}))
     credential = WorkloadIdentity(lambda: "workload-assertion", client_id="workload")
 
@@ -212,7 +212,7 @@ async def test_row_2_workload_assertion_is_forwarded_unchanged(introspection):
 
 
 @pytest.mark.parametrize("audience", ["resource1", ["resource1", "resource2"]])
-async def test_row_3_active_access_token_returns_typed_claims(introspection, audience):
+async def test_active_access_token_returns_typed_claims(introspection, audience):
     claims = {
         "active": True,
         "token_type": "Bearer",
@@ -234,7 +234,7 @@ async def test_row_3_active_access_token_returns_typed_claims(introspection, aud
     assert result.model_dump() == {**claims, "scope": ["read", "write"]}
 
 
-async def test_row_4_inactive_token_is_a_result(introspection):
+async def test_inactive_token_is_a_result(introspection):
     introspect, _, _ = introspection(response({"active": False}))
 
     result = await introspect("token", credential=CREDENTIAL, metadata=METADATA)
@@ -244,7 +244,7 @@ async def test_row_4_inactive_token_is_a_result(introspection):
 
 
 @pytest.mark.parametrize("supplied", [False, True])
-async def test_row_5_no_introspection_endpoint_is_config_error(introspection, supplied):
+async def test_no_introspection_endpoint_is_config_error(introspection, supplied):
     metadata = AuthorizationServerMetadata(issuer=ISSUER)
     assert resolve_endpoints(ISSUER, discovered_metadata=metadata).introspect is None
     introspect, requests, _ = introspection(
@@ -262,7 +262,7 @@ async def test_row_5_no_introspection_endpoint_is_config_error(introspection, su
 
 
 @pytest.mark.parametrize("supplied", [False, True])
-async def test_row_5a_non_loopback_http_endpoint_is_rejected(introspection, supplied):
+async def test_non_loopback_http_endpoint_is_rejected(introspection, supplied):
     endpoint = "http://zone.example.com/oauth/2/introspect"
     metadata = AuthorizationServerMetadata(issuer=ISSUER, introspection_endpoint=endpoint)
     introspect, requests, _ = introspection(
@@ -277,7 +277,7 @@ async def test_row_5a_non_loopback_http_endpoint_is_rejected(introspection, supp
     assert [request.url for request in requests] == ([] if supplied else [DISCOVERY_URL])
 
 
-async def test_row_5a_non_loopback_http_issuer_is_rejected(introspection):
+async def test_non_loopback_http_issuer_is_rejected(introspection):
     introspect, requests, _ = introspection(issuer="http://zone.example.com")
     with pytest.raises(ConfigError, match="issuer.*HTTPS"):
         await introspect("token", credential=CREDENTIAL)
@@ -285,7 +285,7 @@ async def test_row_5a_non_loopback_http_issuer_is_rejected(introspection):
 
 
 @pytest.mark.parametrize("issuer", ["http://localhost", "http://127.0.0.1"])
-async def test_row_5b_loopback_http_introspection(introspection, issuer):
+async def test_loopback_http_introspection(introspection, issuer):
     endpoint = f"{issuer}/introspect"
     introspect, requests, _ = introspection(
         response({"issuer": issuer, "introspection_endpoint": endpoint}),
@@ -303,7 +303,7 @@ async def test_row_5b_loopback_http_introspection(introspection, issuer):
     ("status", "code", "retryable"),
     [(401, "invalid_client", False), (400, "invalid_request", True)],
 )
-async def test_row_6_oauth_error_preserves_response_fields(
+async def test_oauth_error_preserves_response_fields(
     introspection, status, code, retryable
 ):
     introspect, _, _ = introspection(
@@ -334,7 +334,7 @@ async def test_row_6_oauth_error_preserves_response_fields(
         (response(b"service unavailable", 503), OAuthHttpError),
     ],
 )
-async def test_row_7_transient_failure_is_retryable_without_retry(
+async def test_transient_failure_is_retryable_without_retry(
     introspection, failure, error_type
 ):
     introspect, requests, _ = introspection(failure)
@@ -349,7 +349,7 @@ async def test_row_7_transient_failure_is_retryable_without_retry(
 @pytest.mark.parametrize(
     "body", [b"", b"{", b"[]", {}, {"active": 1}, {"active": "false"}, {"active": None}]
 )
-async def test_row_8_malformed_body_or_active_is_invalid_response(introspection, body):
+async def test_malformed_body_or_active_is_invalid_response(introspection, body):
     introspect, _, _ = introspection(response(body))
 
     with pytest.raises(OAuthProtocolError) as caught:
@@ -360,7 +360,7 @@ async def test_row_8_malformed_body_or_active_is_invalid_response(introspection,
     assert caught.value.retryable is True
 
 
-async def test_row_9_results_not_cached_but_discovery_is(introspection):
+async def test_results_not_cached_but_discovery_is(introspection):
     introspect, requests, _ = introspection(
         response({"issuer": ISSUER, "introspection_endpoint": ENDPOINT}),
         response({"active": True}),
@@ -372,7 +372,7 @@ async def test_row_9_results_not_cached_but_discovery_is(introspection):
     assert [request.url for request in requests] == [DISCOVERY_URL, ENDPOINT, ENDPOINT]
 
 
-async def test_row_10_supplied_metadata_skips_discovery(introspection):
+async def test_supplied_metadata_skips_discovery(introspection):
     introspect, requests, _ = introspection(response({"active": False}))
 
     await introspect("token", credential=CREDENTIAL, metadata=METADATA)
@@ -380,7 +380,7 @@ async def test_row_10_supplied_metadata_skips_discovery(introspection):
     assert [request.url for request in requests] == [ENDPOINT]
 
 
-async def test_row_10_metadata_issuer_mismatch_fails_before_request(introspection):
+async def test_metadata_issuer_mismatch_fails_before_request(introspection):
     introspect, requests, _ = introspection(issuer="https://other.example.com")
 
     with pytest.raises(ConfigError, match="does not match"):
@@ -395,7 +395,7 @@ class PublicCredential:
 
 
 @pytest.mark.parametrize("credential", [None, object(), PublicCredential()])
-async def test_row_11_client_authentication_required_before_discovery(
+async def test_client_authentication_required_before_discovery(
     introspection, credential
 ):
     introspect, requests, _ = introspection(client_id="public")
@@ -413,7 +413,7 @@ async def test_row_11_client_authentication_required_before_discovery(
         MultiZoneBasicAuth({"https://other.example.com": ("client", "secret")}),
     ],
 )
-async def test_row_11_unusable_auth_strategy_fails_before_discovery(introspection, auth):
+async def test_unusable_auth_strategy_fails_before_discovery(introspection, auth):
     introspect, requests, _ = introspection(auth=auth)
 
     with pytest.raises(ConfigError):
@@ -423,7 +423,7 @@ async def test_row_11_unusable_auth_strategy_fails_before_discovery(introspectio
 
 
 @pytest.mark.parametrize("args", [(), ("",)])
-async def test_row_12_missing_or_empty_token_fails_before_request(introspection, args):
+async def test_missing_or_empty_token_fails_before_request(introspection, args):
     introspect, requests, _ = introspection()
 
     with pytest.raises(ConfigError, match="token"):
@@ -432,7 +432,7 @@ async def test_row_12_missing_or_empty_token_fails_before_request(introspection,
     assert requests == []
 
 
-async def test_row_13_unknown_claims_are_preserved(introspection):
+async def test_unknown_claims_are_preserved(introspection):
     extra = {"act": {"sub": "actor"}, "sub_profile": "user", "auth_time": 50}
     introspect, _, _ = introspection(response({"active": True, "iss": ISSUER, **extra}))
 
@@ -442,7 +442,7 @@ async def test_row_13_unknown_claims_are_preserved(introspection):
     assert result.model_extra == extra
 
 
-async def test_row_14_active_refresh_token_has_no_token_type(introspection):
+async def test_active_refresh_token_has_no_token_type(introspection):
     introspect, _, _ = introspection(response({"active": True, "sid": "session"}))
 
     result = await introspect("token", credential=CREDENTIAL, metadata=METADATA)
@@ -461,7 +461,7 @@ async def test_row_14_active_refresh_token_has_no_token_type(introspection):
         (TokenTypeHint.REFRESH_TOKEN, "refresh_token"),
     ],
 )
-async def test_row_15_optional_hint_passes_through(introspection, hint, sent):
+async def test_optional_hint_passes_through(introspection, hint, sent):
     introspect, requests, _ = introspection(response({"active": False}))
 
     await introspect(

@@ -1,13 +1,4 @@
-"""AccessContext.http_client and async_http_client.
-
-Test names start with the rows of the "Sending requests" Unit Tests table in
-keycard-sdk-spec ``specs/delegated-access/access-context.md``, and each table
-case id starts with its row. Every test runs against both clients. The base
-transport is an ``httpx.MockTransport`` that records each request as it
-reaches the wire, so the tests see what the placement transport sent.
-The transport error tests use httpx's own transport against a local socket,
-so the error and its chain are the ones httpx raises.
-"""
+"""Tests send requests through both AccessContext HTTP clients and capture what reaches the wire."""
 
 import asyncio
 import json
@@ -137,59 +128,59 @@ def header_values(server, name, index=0):
             api_key({"in": "scheme", "name": "Token"}),
             f"{API}/x", [("Authorization", "Bearer old")],
             f"{API}/x", {"authorization": [f"Token {KEY}"]},
-            id="row-17-one-authorization-header",
+            id="one-authorization-header",
         ),
         pytest.param(
             header_key(), f"{API}/x", [("Authorization", "Bearer old")],
             f"{API}/x", {"authorization": [], "x-api-key": [KEY]},
-            id="row-18-header-removes-authorization",
+            id="header-removes-authorization",
         ),
         pytest.param(
             query_key(), f"{API}/x", [("Authorization", "Bearer old")],
             f"{API}/x?api_key={KEY}", {"authorization": []},
-            id="row-19-query-removes-authorization",
+            id="query-removes-authorization",
         ),
         pytest.param(
             header_key(), f"{API}/x", [("x-api-key", "old")],
             f"{API}/x", {"x-api-key": [KEY]},
-            id="row-20-header-replaces-any-case",
+            id="header-replaces-any-case",
         ),
         pytest.param(
             query_key("a b&c"), f"{API}/mcp?x=1", None,
             f"{API}/mcp?x=1&api_key=a+b%26c", {},
-            id="row-21-query-form-encoded-at-end",
+            id="query-form-encoded-at-end",
         ),
         pytest.param(
             query_key(), f"{API}/mcp?api_key=old&x=1&api_key=old2&y=%2F", None,
             f"{API}/mcp?x=1&y=%2F&api_key={KEY}", {},
-            id="row-22-query-replaces-every-copy",
+            id="query-replaces-every-copy",
         ),
         pytest.param(
             query_key(), f"{API}/mcp?api%5Fkey=old&API_KEY=1", None,
             f"{API}/mcp?API_KEY=1&api_key={KEY}", {},
-            id="row-23-query-names-form-decoded-with-case",
+            id="query-names-form-decoded-with-case",
         ),
         pytest.param(
             api_key({"in": "cookie", "name": "X-API-KEY"}),
             f"{API}/x", [("Cookie", "a=1; X-API-KEY=old; b=2")],
             f"{API}/x", {"cookie": [f"a=1; b=2; X-API-KEY={KEY}"]},
-            id="row-24-cookie-replaced-at-end",
+            id="cookie-replaced-at-end",
         ),
         pytest.param(
             api_key({"in": "cookie", "name": "X-API-KEY"}),
             f"{API}/x", [("Cookie", "x-api-key=1")],
             f"{API}/x", {"cookie": [f"x-api-key=1; X-API-KEY={KEY}"]},
-            id="row-25-cookie-names-with-case",
+            id="cookie-names-with-case",
         ),
         pytest.param(
             api_key({"in": "cookie", "name": "X-API-KEY"}),
             f"{API}/x", [("Cookie", "X-API-KEY=a; b=2"), ("Cookie", "X-API-KEY=c")],
             f"{API}/x", {"cookie": [f"b=2; X-API-KEY={KEY}"]},
-            id="row-26-one-cookie-header",
+            id="one-cookie-header",
         ),
     ],
 )
-def test_rows_17_to_26_apply(send, token, url, headers, expected_url, expected_headers):
+def test_apply(send, token, url, headers, expected_url, expected_headers):
     server = Server()
     response = send(AccessContext({API: token}), url, server, headers=headers)
     assert response.status_code == 200
@@ -224,58 +215,58 @@ BEARER = TokenResponse(access_token=KEY, token_type="Bearer")
         pytest.param(
             AccessContext({API: TokenResponse(access_token=KEY, token_type="Keycard-API-Key")}),
             f"{API}/x", CredentialPlacementError, "invalid_method", "Keycard-API-Key",
-            id="row-27-placement-error",
+            id="placement-error",
         ),
         pytest.param(
             AccessContext({"http://api.example": header_key()}),
             "http://api.example/x", CredentialPlacementError, "invalid_origin",
-            "Keycard-API-Key", id="row-28-http-resource-not-loopback",
+            "Keycard-API-Key", id="http-resource-not-loopback",
         ),
         pytest.param(
             AccessContext({f"{API}/mcp": header_key(), f"{API}/mcp/": header_key()}),
             f"{API}/mcp/x", CredentialPlacementError, "ambiguous_resource",
-            "Keycard-API-Key", id="row-33c-ambiguous-resource",
+            "Keycard-API-Key", id="ambiguous-resource",
         ),
         pytest.param(
             resource_error_context(), f"{API}/x", ResourceAccessError, "resource_error",
-            None, id="row-34-resource-error",
+            None, id="resource-error",
         ),
         pytest.param(
             resource_error_context("http://api.example"), "http://api.example/x",
             ResourceAccessError, "resource_error", None,
-            id="row-34a-resource-error-before-invalid-origin",
+            id="resource-error-before-invalid-origin",
         ),
         pytest.param(
             global_error_context(), f"{API}/x", ResourceAccessError, "global_error",
-            None, id="row-35-global-error-on-origin",
+            None, id="global-error-on-origin",
         ),
         pytest.param(
             global_error_context(), "https://other.example/x", ResourceAccessError,
-            "global_error", None, id="row-35-global-error-elsewhere",
+            "global_error", None, id="global-error-elsewhere",
         ),
         pytest.param(
             AccessContext({f"{API}/a": header_key(), f"{API}/b": BEARER}),
             f"{API}/a/%2e%2e/b/x", CredentialPlacementError, "invalid_path",
-            "Keycard-API-Key", id="row-48-escaped-dot-dot",
+            "Keycard-API-Key", id="escaped-dot-dot",
         ),
         pytest.param(
             AccessContext({f"{API}/a": header_key(), f"{API}/b": BEARER}),
             f"{API}/a/%2E/x", CredentialPlacementError, "invalid_path",
-            "Keycard-API-Key", id="row-48-escaped-dot",
+            "Keycard-API-Key", id="escaped-dot",
         ),
         pytest.param(
             AccessContext({f"{API}/a": header_key(), f"{API}/b": BEARER}),
             f"{API}/a/%2e%2e%2fb/x", CredentialPlacementError, "invalid_path",
-            "Keycard-API-Key", id="row-48a-escaped-dot-dot-slash",
+            "Keycard-API-Key", id="escaped-dot-dot-slash",
         ),
         pytest.param(
             AccessContext({f"{API}/a": header_key(), f"{API}/b": BEARER}),
             f"{API}/a/%2E%2E%2Fb/x", CredentialPlacementError, "invalid_path",
-            "Keycard-API-Key", id="row-48a-escaped-dot-dot-slash-upper",
+            "Keycard-API-Key", id="escaped-dot-dot-slash-upper",
         ),
     ],
 )
-def test_rows_27_28_33c_to_35_48_48a_refused_before_sending(
+def test_invalid_credential_placement_is_rejected_before_sending(
     send, access, url, error, kind, token_type
 ):
     server = Server()
@@ -315,9 +306,9 @@ def test_stored_none_token_is_refused_before_sending(send):
     assert server.sent == []
 
 
-def test_row_48_literal_dot_segments_are_resolved_by_httpx():
+def test_literal_dot_segments_are_resolved_by_httpx():
     # httpx resolves "." and ".." when it parses a URL. The literal forms of
-    # row 48 never get to the client, and the request goes to /b/x.
+    # never get to the client, and the request goes to /b/x.
     assert httpx.URL(f"{API}/a/../b/x").raw_path == b"/b/x"
     assert httpx.URL(f"{API}/a/./x").raw_path == b"/a/x"
 
@@ -329,48 +320,48 @@ def test_row_48_literal_dot_segments_are_resolved_by_httpx():
     [
         pytest.param(
             {"api.example": "k1", "urn:example:api": "k2"}, f"{API}/x", None,
-            id="row-29-not-http-urls",
+            id="not-http-urls",
         ),
-        pytest.param({"http://localhost:8080": "k1"}, "http://localhost:8080/x", "k1", id="row-30-localhost"),
-        pytest.param({"http://127.0.0.1": "k1"}, "http://127.0.0.1/x", "k1", id="row-30-127"),
-        pytest.param({"http://[::1]:3000": "k1"}, "http://[::1]:3000/x", "k1", id="row-30-ipv6"),
-        pytest.param({f"{API}:443": "k1"}, f"{API}/mcp", "k1", id="row-31-default-port"),
-        pytest.param({f"{API}/a": "ka", f"{API}/a/b": "kb"}, f"{API}/a/b/c", "kb", id="row-33-longest"),
+        pytest.param({"http://localhost:8080": "k1"}, "http://localhost:8080/x", "k1", id="localhost"),
+        pytest.param({"http://127.0.0.1": "k1"}, "http://127.0.0.1/x", "k1", id="127"),
+        pytest.param({"http://[::1]:3000": "k1"}, "http://[::1]:3000/x", "k1", id="ipv6"),
+        pytest.param({f"{API}:443": "k1"}, f"{API}/mcp", "k1", id="default-port"),
+        pytest.param({f"{API}/a": "ka", f"{API}/a/b": "kb"}, f"{API}/a/b/c", "kb", id="longest"),
         pytest.param(
             {f"{API}/a/b": "kb", f"{API}/a": "ka"}, f"{API}/a/b/c", "kb",
-            id="row-33-longest-granted-first",
+            id="longest-granted-first",
         ),
-        pytest.param({f"{API}/a": "ka", f"{API}/a/b": "kb"}, f"{API}/a/x", "ka", id="row-33-shorter"),
-        pytest.param({f"{API}/a": "ka", f"{API}/a/b": "kb"}, f"{API}/ab", None, id="row-33-not-a-segment"),
-        pytest.param({f"{API}/mcp/": "k1"}, f"{API}/mcp", "k1", id="row-33a-exact"),
-        pytest.param({f"{API}/mcp/": "k1"}, f"{API}/mcp/x", "k1", id="row-33a-below"),
-        pytest.param({f"{API}/mcp/": "k1"}, f"{API}/mcpx", None, id="row-33a-sibling"),
-        pytest.param({API: "k1"}, f"{API}/x", "k1", id="row-33b-no-path"),
-        pytest.param({f"{API}/": "k1"}, f"{API}/x", "k1", id="row-33b-root-path"),
-        pytest.param({f"{API}/a": "k1"}, f"{API}/a/..b/x", "k1", id="row-49-dotdot-prefix-is-not-a-dot-segment"),
+        pytest.param({f"{API}/a": "ka", f"{API}/a/b": "kb"}, f"{API}/a/x", "ka", id="shorter"),
+        pytest.param({f"{API}/a": "ka", f"{API}/a/b": "kb"}, f"{API}/ab", None, id="not-a-segment"),
+        pytest.param({f"{API}/mcp/": "k1"}, f"{API}/mcp", "k1", id="exact"),
+        pytest.param({f"{API}/mcp/": "k1"}, f"{API}/mcp/x", "k1", id="below"),
+        pytest.param({f"{API}/mcp/": "k1"}, f"{API}/mcpx", None, id="sibling"),
+        pytest.param({API: "k1"}, f"{API}/x", "k1", id="no-path"),
+        pytest.param({f"{API}/": "k1"}, f"{API}/x", "k1", id="root-path"),
+        pytest.param({f"{API}/a": "k1"}, f"{API}/a/..b/x", "k1", id="dotdot-prefix-is-not-a-dot-segment"),
         pytest.param(
             {f"{API}/api/v4": "k1"}, f"{API}/api/v4/projects/group%2Fproject", "k1",
-            id="row-49a-escaped-slash-under-resource",
+            id="escaped-slash-under-resource",
         ),
         pytest.param(
             {f"{API}/api/v4/projects/team%2Fapp": "k1"},
             f"{API}/api/v4/projects/team%2fapp/issues", "k1",
-            id="row-49b-escape-case-normalized",
+            id="escape-case-normalized",
         ),
         pytest.param(
             {f"{API}/api/v4/projects/team%2Fapp": "k1"},
             f"{API}/api/v4/projects/team%2Fapp%2Fsub/issues", None,
-            id="row-49b-longer-segment",
+            id="longer-segment",
         ),
         pytest.param(
             {f"{API}/api/v4/groups/team": "k1"},
             f"{API}/api/v4/groups/team%2Fsub/projects", None,
-            id="row-49c-escaped-slash-is-not-a-boundary",
+            id="escaped-slash-is-not-a-boundary",
         ),
-        pytest.param({f"{API}/%7Euser": "k1"}, f"{API}/~user/x", "k1", id="row-49d-unreserved-escape-decoded"),
+        pytest.param({f"{API}/%7Euser": "k1"}, f"{API}/~user/x", "k1", id="unreserved-escape-decoded"),
     ],
 )
-def test_rows_29_to_31_33_to_33b_49_to_49d_matching(send, resources, url, expected_key):
+def test_requests_use_credentials_for_the_matching_resource(send, resources, url, expected_key):
     assert_matched(send, resources, url, expected_key)
 
 
@@ -501,13 +492,13 @@ def test_query_names_that_are_not_valid_escapes_are_kept(send):
     assert str(server.sent[0].url) == f"{API}/mcp?%zz=1&%ff=2&api_key={KEY}"
 
 
-def test_row_49a_path_keeps_its_escapes(send):
+def test_path_keeps_its_escapes(send):
     server = Server()
     send(AccessContext({f"{API}/api/v4": header_key()}), f"{API}/api/v4/projects/group%2Fproject", server)
     assert server.sent[0].url.raw_path == b"/api/v4/projects/group%2Fproject"
 
 
-def test_row_32_other_origin_is_sent_unchanged(send):
+def test_other_origin_is_sent_unchanged(send):
     server = Server()
     send(
         AccessContext({API: header_key()}),
@@ -519,7 +510,7 @@ def test_row_32_other_origin_is_sent_unchanged(send):
     assert header_values(server, "x-api-key") == []
 
 
-def test_row_36_uses_a_token_set_after_the_client_is_made(send):
+def test_uses_a_token_set_after_the_client_is_made(send):
     server = Server()
     access = AccessContext({API: header_key("old")})
     send(access, f"{API}/x", server, before=lambda: access.set_token(API, header_key("new")))
@@ -532,7 +523,7 @@ WITHHELD = (
 )
 
 
-def test_row_37_connect_error_does_not_hold_the_key(send):
+def test_connect_error_does_not_hold_the_key(send):
     server = Server(error=httpx.ConnectError)
     with pytest.raises(httpx.ConnectError) as caught:
         send(AccessContext({API: query_key()}), f"{API}/mcp", server)
@@ -577,55 +568,55 @@ def allow_all(from_url, to_url):
             default_allow_redirect,
             # httpx drops the default port when it parses the hop.
             [(f"{API}/old", [KEY]), (f"{API}/mcp", [KEY])],
-            id="row-40-same-origin-hop-keeps-header-once",
+            id="same-origin-hop-keeps-header-once",
         ),
         pytest.param(
             {API: query_key()}, f"{API}/old", {f"{API}/old": "/mcp"},
             default_allow_redirect,
             [(f"{API}/old?api_key={KEY}", []), (f"{API}/mcp?api_key={KEY}", [])],
-            id="row-41-relative-hop-gets-query",
+            id="relative-hop-gets-query",
         ),
         pytest.param(
             {API: PASSWORD_TOKEN}, f"{API}/mcp",
             {f"{API}/mcp": "https://other.example/mcp?pw=x"}, allow_all,
             [(f"{API}/mcp?pw=pw-secret", []), ("https://other.example/mcp", [])],
-            id="row-44-allowed-cross-origin-hop-loses-fields",
+            id="allowed-cross-origin-hop-loses-fields",
         ),
         pytest.param(
             {f"{API}/a": header_key("ka"), f"{API}/b": header_key("kb")},
             f"{API}/a/1", {f"{API}/a/1": "/b/2"}, default_allow_redirect,
             [(f"{API}/a/1", ["ka"]), (f"{API}/b/2", [])],
-            id="row-45-hop-to-other-resource-gets-nothing",
+            id="hop-to-other-resource-gets-nothing",
         ),
         pytest.param(
             {API: header_key()}, "https://other.example/x",
             {"https://other.example/x": f"{API}/x"}, default_allow_redirect,
             [("https://other.example/x", []), (f"{API}/x", [])],
-            id="row-46-uncredentialed-request-gains-nothing",
+            id="uncredentialed-request-gains-nothing",
         ),
         pytest.param(
             {f"{API}/a": header_key()}, f"{API}/a/1",
             {f"{API}/a/1": "/public", f"{API}/public": "/a/admin"},
             default_allow_redirect,
             [(f"{API}/a/1", [KEY]), (f"{API}/public", []), (f"{API}/a/admin", [])],
-            id="row-46a-credential-lost-for-the-rest-of-the-chain",
+            id="credential-lost-for-the-rest-of-the-chain",
         ),
         pytest.param(
             {f"{API}/a": header_key()}, f"{API}/a/1",
             {f"{API}/a/1": "https://other.example/x", "https://other.example/x": f"{API}/a/2"},
             allow_all,
             [(f"{API}/a/1", [KEY]), ("https://other.example/x", []), (f"{API}/a/2", [])],
-            id="row-46b-return-to-resource-gains-nothing",
+            id="return-to-resource-gains-nothing",
         ),
         pytest.param(
             {API: query_key()}, f"{API}/mcp",
             {f"{API}/mcp": f"https://other.example/mcp?api_key={KEY}&x=1"}, allow_all,
             [(f"{API}/mcp?api_key={KEY}", []), ("https://other.example/mcp?x=1", [])],
-            id="row-47-location-scrubbed-before-hop",
+            id="location-scrubbed-before-hop",
         ),
     ],
 )
-def test_rows_40_41_44_to_47_redirects_followed(
+def test_allowed_redirects_are_followed_with_matching_credentials(
     send, tokens, url, redirects, allow_redirect, expected
 ):
     server = Server(redirects)
@@ -651,7 +642,7 @@ def test_rows_40_41_44_to_47_redirects_followed(
             pytest.param(
                 header_key(), f"{API}/mcp", {f"{API}/mcp": f"{origin}/mcp"},
                 default_allow_redirect, 1, "redirect_refused", origin,
-                id=f"row-38-{name}",
+                id=f"{name}",
             )
             for name, origin in [
                 ("other-host", "https://other.example"),
@@ -663,31 +654,31 @@ def test_rows_40_41_44_to_47_redirects_followed(
             query_key(), f"{API}/mcp",
             {f"{API}/mcp": f"https://other.example/mcp?api_key={KEY}"},
             default_allow_redirect, 1, "redirect_refused", "https://other.example",
-            id="row-39-refusal-does-not-hold-query-key",
+            id="refusal-does-not-hold-query-key",
         ),
         pytest.param(
             header_key(), f"{API}/a", {f"{API}/a": "/other"},
             lambda from_url, to_url: False, 1, "redirect_refused", API,
-            id="row-43-caller-refuses-every-hop",
+            id="caller-refuses-every-hop",
         ),
         pytest.param(
             query_key(), f"{API}/mcp",
             {f"{API}/mcp": f"https://other.example/mcp?api_key={KEY}&x=1"},
             default_allow_redirect, 1, "redirect_refused", "https://other.example",
-            id="row-47-default-refuses-scrubbed-hop",
+            id="default-refuses-scrubbed-hop",
         ),
         pytest.param(
             header_key(), f"{API}/a", {f"{API}/a": f"{API}/a/%2e%2e/b"},
             default_allow_redirect, 1, "invalid_path", None,
-            id="row-50-hop-with-dot-segment",
+            id="hop-with-dot-segment",
         ),
         pytest.param(
             header_key(), f"{API}/a", {f"{API}/a": "/a"}, default_allow_redirect,
-            11, "too_many_redirects", None, id="row-51-eleventh-redirect",
+            11, "too_many_redirects", None, id="eleventh-redirect",
         ),
     ],
 )
-def test_rows_38_39_43_47_50_51_redirects_refused(
+def test_disallowed_redirects_raise_a_credential_placement_error(
     send, token, url, redirects, allow_redirect, sent, reason, hop_origin
 ):
     server = Server(redirects)
@@ -705,7 +696,7 @@ def test_rows_38_39_43_47_50_51_redirects_refused(
     assert "api_key" not in message
 
 
-def test_row_46c_hop_without_the_credential_drops_authorization(send):
+def test_hop_without_the_credential_drops_authorization(send):
     server = Server({f"{API}/a/1": "/public"})
     send(
         AccessContext({f"{API}/a": header_key()}),
@@ -720,7 +711,7 @@ def test_row_46c_hop_without_the_credential_drops_authorization(send):
 
 
 @pytest.mark.parametrize("multiple_hops", [False, True], ids=["one-hop", "multi-hop"])
-def test_row_46d_unmatched_chain_drops_all_authorization_on_redirects(
+def test_unmatched_chain_drops_all_authorization_on_redirects(
     send, multiple_hops
 ):
     origin = "https://other.example"
@@ -745,7 +736,7 @@ def test_row_46d_unmatched_chain_drops_all_authorization_on_redirects(
         assert "X-API-Key" not in hop.headers
 
 
-def test_row_42_allow_redirect_sees_each_hop_from_a_credentialed_request(send):
+def test_allow_redirect_sees_each_hop_from_a_credentialed_request(send):
     calls = []
 
     def recording(from_url, to_url):
@@ -761,7 +752,7 @@ def test_row_42_allow_redirect_sees_each_hop_from_a_credentialed_request(send):
 
 
 @pytest.mark.parametrize("kind", ["sync", "async"])
-def test_row_52_client_works_without_the_access_context(kind):
+def test_client_works_without_the_access_context(kind):
     server = Server()
     transport = httpx.MockTransport(server)
 
@@ -1110,7 +1101,7 @@ class FakeZone:
         return HttpResponse(status=200, headers={}, body=json.dumps(body).encode())
 
 
-def test_integration_row_1a_each_resource_gets_its_own_credential():
+def test_each_resource_gets_its_own_credential():
     mail, files = "https://mail.example", "https://files.example"
     zone = FakeZone(
         {

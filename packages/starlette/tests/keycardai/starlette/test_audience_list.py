@@ -31,10 +31,10 @@ def signing_key():
 @pytest.mark.parametrize(
     ("aud", "status"),
     [
-        pytest.param("resource-b", 200, id="test_row_8a_scalar_match"),
-        pytest.param("resource-c", 401, id="test_row_8b_scalar_mismatch"),
-        pytest.param(["resource-c", "resource-b"], 200, id="test_row_8c_array_match"),
-        pytest.param(["resource-c", "resource-d"], 401, id="test_row_8d_array_mismatch"),
+        pytest.param("resource-b", 200, id="test_scalar_match"),
+        pytest.param("resource-c", 401, id="test_scalar_mismatch"),
+        pytest.param(["resource-c", "resource-b"], 200, id="test_array_match"),
+        pytest.param(["resource-c", "resource-d"], 401, id="test_array_mismatch"),
     ],
 )
 def test_middleware_audience_intersection(monkeypatch, signing_key, aud, status):
@@ -77,6 +77,6 @@ def test_middleware_audience_intersection(monkeypatch, signing_key, aud, status)
         assert 'error="invalid_token"' in response.headers["WWW-Authenticate"]
 
 
-def test_row_8e_empty_audiences_are_a_provider_configuration_error():
+def test_empty_audiences_are_a_provider_configuration_error():
     with pytest.raises(AuthProviderConfigurationError, match="audience"):
         AuthProvider(zone_url=ISSUER, audience=[])

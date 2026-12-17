@@ -1,10 +1,4 @@
-"""Unit tests for the local Keycard agent token source.
-
-Each test is named for its row in the Unit Tests table of the spec
-(keycard-sdk-spec, specs/delegated-access/local-agent-token-source.md), so
-``test_row_09_...`` is row 9. This SDK does not cache tokens, so the
-caching-only rows 19 to 23 have no test, and row 18 expects two requests.
-"""
+"""The local agent token source sends each request to the agent without an SDK-side cache."""
 
 import asyncio
 import gzip
@@ -83,7 +77,7 @@ RESOURCE = "https://api.example.com"
 
 
 @pytest.mark.asyncio
-async def test_row_01_request_shape():
+async def test_request_shape():
     agent = _Agent()
 
     await agent.source(workload="unit-test").resource_token(RESOURCE, ["read", "write"])
@@ -102,7 +96,7 @@ async def test_row_01_request_shape():
 
 
 @pytest.mark.asyncio
-async def test_row_01_unset_scopes_and_workload_are_sent_empty():
+async def test_unset_scopes_and_workload_are_sent_empty():
     agent = _Agent()
 
     await agent.source().resource_token(RESOURCE)
@@ -111,7 +105,7 @@ async def test_row_01_unset_scopes_and_workload_are_sent_empty():
 
 
 @pytest.mark.asyncio
-async def test_row_02_tenant_headers():
+async def test_tenant_headers():
     agent = _Agent()
 
     await agent.source(org="org-1", zone="zone-a").resource_token(RESOURCE)
@@ -126,7 +120,7 @@ async def test_row_02_tenant_headers():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("field", ["org", "zone"])
 @pytest.mark.parametrize("bad", ["a\r\nX-Injected: 1", "a\x00", "a\x7f"], ids=repr)
-async def test_row_42_control_character_in_tenant_header(field, bad):
+async def test_control_character_in_tenant_header(field, bad):
     # Otherwise h11 refuses it mid-send as a TransportError, which surfaces
     # as a retryable NetworkError blaming the socket.
     source = AgentTokenSource(socket="/unused.sock", _transport=_never_dialled(), **{field: bad})
@@ -160,7 +154,7 @@ async def test_lone_surrogate_in_a_request_field_is_a_config_error(field):
 
 
 @pytest.mark.asyncio
-async def test_row_03_app_id():
+async def test_app_id():
     agent = _Agent()
 
     await agent.source(app_id="incident-digest").resource_token(RESOURCE)
@@ -172,7 +166,7 @@ async def test_row_03_app_id():
 
 
 @pytest.mark.asyncio
-async def test_row_04_resource_is_not_normalized():
+async def test_resource_is_not_normalized():
     messy = "https://API.Example.com:443/a/./b/../c"
     agent = _Agent()
 
@@ -184,7 +178,7 @@ async def test_row_04_resource_is_not_normalized():
 
 
 @pytest.mark.asyncio
-async def test_row_05_empty_resource(monkeypatch):
+async def test_empty_resource(monkeypatch):
     # An unresolvable env would raise ConfigError too, so resolution itself
     # must be shown not to run.
     def unreachable(*args):
@@ -198,7 +192,7 @@ async def test_row_05_empty_resource(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_row_06_socket_option_wins(short_tmp, agent_server):
+async def test_socket_option_wins(short_tmp, agent_server):
     chosen = await agent_server(os.path.join(short_tmp, "chosen.sock"))
     other = await agent_server(os.path.join(short_tmp, "other.sock"))
     source = AgentTokenSource(socket=chosen.path, env={"KEYCARD_SOCKET": other.path})
@@ -210,7 +204,7 @@ async def test_row_06_socket_option_wins(short_tmp, agent_server):
 
 
 @pytest.mark.asyncio
-async def test_row_07_socket_from_env_mapping(short_tmp, agent_server, monkeypatch):
+async def test_socket_from_env_mapping(short_tmp, agent_server, monkeypatch):
     named = await agent_server(os.path.join(short_tmp, "named.sock"))
     process = await agent_server(os.path.join(short_tmp, "process.sock"))
     monkeypatch.setenv("KEYCARD_SOCKET", process.path)
@@ -231,7 +225,7 @@ async def _dialled(env: dict[str, str]) -> str:
 
 @unix_only
 @pytest.mark.asyncio
-async def test_row_08_empty_keycard_socket_is_unset():
+async def test_empty_keycard_socket_is_unset():
     message = await _dialled({"KEYCARD_SOCKET": "", "HOME": "/h"})
     assert " /h/.local/state/keycard/run/agent.sock " in message
 
@@ -270,7 +264,7 @@ async def test_row_08_empty_keycard_socket_is_unset():
     ],
     ids=lambda v: f"row-{v:02d}" if isinstance(v, int) else None,
 )
-async def test_rows_09_to_13_default_socket(row, env, want):
+async def test_default_socket(row, env, want):
     assert f" {want} " in await _dialled(env)
 
 
@@ -303,7 +297,7 @@ async def test_empty_home_is_unset():
 
 @unix_only
 @pytest.mark.asyncio
-async def test_row_14_keycard_toml_is_not_read(short_tmp, monkeypatch):
+async def test_keycard_toml_is_not_read(short_tmp, monkeypatch):
     with open(os.path.join(short_tmp, "keycard.toml"), "w") as f:
         f.write('[home]\ndir = "/elsewhere"\n\n[agent]\nDir = "/agent-dir"\n')
     monkeypatch.chdir(short_tmp)
@@ -315,7 +309,7 @@ async def test_row_14_keycard_toml_is_not_read(short_tmp, monkeypatch):
 
 @unix_only
 @pytest.mark.asyncio
-async def test_row_15_no_home():
+async def test_no_home():
     source = AgentTokenSource(env={}, _transport=_never_dialled())
 
     with pytest.raises(ConfigError) as exc_info:
@@ -336,7 +330,7 @@ async def test_windows_default_socket_is_a_configuration_error(monkeypatch):
 
 @unix_only
 @pytest.mark.asyncio
-async def test_row_16_unreachable_default_socket(short_tmp):
+async def test_unreachable_default_socket(short_tmp):
     with pytest.raises(NetworkError) as exc_info:
         await AgentTokenSource(env={"HOME": short_tmp}).resource_token(RESOURCE)
 
@@ -363,7 +357,7 @@ async def test_network_error_from_keycard_socket_does_not_suggest_the_daemon(sho
 
 
 @pytest.mark.asyncio
-async def test_row_17_real_unix_socket(short_tmp, agent_server):
+async def test_real_unix_socket(short_tmp, agent_server):
     agent = await agent_server(os.path.join(short_tmp, "agent.sock"))
 
     token = await AgentTokenSource(socket=agent.path).resource_token(RESOURCE, ["read"])
@@ -374,7 +368,7 @@ async def test_row_17_real_unix_socket(short_tmp, agent_server):
 
 
 @pytest.mark.asyncio
-async def test_row_18_no_sdk_cache():
+async def test_no_sdk_cache():
     agent = _Agent()
     source = agent.source()
 
@@ -390,7 +384,7 @@ def _issued(**body) -> httpx.Response:
 
 
 @pytest.mark.asyncio
-async def test_row_24_no_expiry():
+async def test_no_expiry():
     token = await _Agent(_issued()).source().resource_token(RESOURCE)
 
     assert token.expires_in is None
@@ -398,7 +392,7 @@ async def test_row_24_no_expiry():
 
 
 @pytest.mark.asyncio
-async def test_row_25_expiry_in_the_past():
+async def test_expiry_in_the_past():
     agent = _Agent(_issued(expiresAt="2020-01-01T00:00:00Z"))
 
     token = await agent.source().resource_token(RESOURCE)
@@ -407,7 +401,7 @@ async def test_row_25_expiry_in_the_past():
 
 
 @pytest.mark.asyncio
-async def test_row_26_nanosecond_expiry_against_injected_clock():
+async def test_nanosecond_expiry_against_injected_clock():
     now = datetime(2030, 6, 1, 12, 0, 0, tzinfo=UTC).timestamp()
     agent = _Agent(_issued(expiresAt="2030-06-01T13:00:00.999999999Z"))
 
@@ -443,7 +437,7 @@ async def test_rfc3339_forms(stamp, elapsed, want):
 
 
 @pytest.mark.asyncio
-async def test_row_27_granted_scopes_as_reported():
+async def test_granted_scopes_as_reported():
     agent = _Agent(_issued(scopes=["a", "b"]))
 
     token = await agent.source().resource_token(RESOURCE, ["a"])
@@ -455,7 +449,7 @@ async def test_row_27_granted_scopes_as_reported():
 @pytest.mark.parametrize(
     "body", [{}, {"scopes": None}, {"scopes": []}], ids=["absent", "null", "empty"]
 )
-async def test_row_28_scope_never_derived_from_request(body):
+async def test_scope_never_derived_from_request(body):
 
     token = await _Agent(_issued(**body)).source().resource_token(RESOURCE, ["a"])
 
@@ -486,7 +480,7 @@ CODES = [
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("code", "status"), CODES, ids=[c.value for c, _ in CODES])
-async def test_row_29_connect_error_per_code(code, status):
+async def test_connect_error_per_code(code, status):
     agent = _Agent(
         httpx.Response(status, json={"code": code.value, "message": "the remedy"})
     )
@@ -502,7 +496,7 @@ async def test_row_29_connect_error_per_code(code, status):
         assert predicate(err) == (other == code), other.value
 
 
-def test_row_30_predicates_follow_the_cause_chain():
+def test_predicates_follow_the_cause_chain():
     try:
         try:
             raise AgentError(AgentCode.PERMISSION_DENIED.value, "declined")
@@ -550,7 +544,7 @@ def test_predicates_ignore_implicit_context():
 
 
 @pytest.mark.asyncio
-async def test_row_31_non_json_error_body_is_an_http_error():
+async def test_non_json_error_body_is_an_http_error():
     agent = _Agent(httpx.Response(502, text="<html>bad gateway</html>"))
 
     with pytest.raises(OAuthHttpError) as exc_info:
@@ -566,7 +560,7 @@ async def test_row_31_non_json_error_body_is_an_http_error():
     [{"message": "no code"}, {"code": "", "message": "empty"}, {"code": 7}, ["x"]],
     ids=["no-code", "empty-code", "non-string-code", "not-an-object"],
 )
-async def test_row_31_json_error_without_a_code_is_an_http_error(body):
+async def test_json_error_without_a_code_is_an_http_error(body):
     agent = _Agent(httpx.Response(500, json=body))
 
     with pytest.raises(OAuthHttpError) as exc_info:
@@ -610,7 +604,7 @@ async def test_error_body_is_read_to_a_bounded_prefix():
 
 
 @pytest.mark.asyncio
-async def test_row_43_success_body_over_1_mib():
+async def test_success_body_over_1_mib():
     padded = {"token": "tok", "padding": "x" * (1024 * 1024)}
     agent = _Agent(httpx.Response(200, json=padded))
 
@@ -726,7 +720,7 @@ async def test_success_body_just_under_the_bound_is_read():
         "not-object",
     ],
 )
-async def test_row_32_unusable_success(response):
+async def test_unusable_success(response):
     with pytest.raises(AgentResponseError) as exc_info:
         await _Agent(response).source().resource_token(RESOURCE)
 
@@ -756,7 +750,7 @@ async def test_unparseable_expiry_is_an_agent_response_error(expires_at):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("scopes", ["a b", ["a", 1], [1], {"a": 1}])
-async def test_row_39_malformed_scopes(scopes):
+async def test_malformed_scopes(scopes):
     with pytest.raises(AgentResponseError, match="scopes") as exc_info:
         await _Agent(_issued(scopes=scopes)).source().resource_token(RESOURCE, ["a"])
 
@@ -764,7 +758,7 @@ async def test_row_39_malformed_scopes(scopes):
 
 
 @pytest.mark.asyncio
-async def test_row_40_null_expiry():
+async def test_null_expiry():
     token = await _Agent(_issued(expiresAt=None)).source().resource_token(RESOURCE)
 
     assert token.access_token == "tok"
@@ -772,7 +766,7 @@ async def test_row_40_null_expiry():
 
 
 @pytest.mark.asyncio
-async def test_row_41_empty_socket_option_falls_back_to_env(short_tmp, agent_server):
+async def test_empty_socket_option_falls_back_to_env(short_tmp, agent_server):
     named = await agent_server(os.path.join(short_tmp, "named.sock"))
     source = AgentTokenSource(socket="", env={"KEYCARD_SOCKET": named.path})
 
@@ -787,7 +781,7 @@ async def test_row_41_empty_socket_option_falls_back_to_env(short_tmp, agent_ser
     [b"\xff", b"\xc3", b"\xed\xa0\x80", b"\\ud800"],
     ids=["ff", "truncated", "surrogate", "escaped-surrogate"],
 )
-async def test_row_44_token_not_utf8(invalid):
+async def test_token_not_utf8(invalid):
     content = b'{"token": "secret' + invalid + b'value"}'
     agent = _Agent(httpx.Response(200, content=content))
 
@@ -802,7 +796,7 @@ async def test_row_44_token_not_utf8(invalid):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("bad", ["\r\n", "\n", "\x00", "\t", "\x1f", "\x7f"], ids=repr)
-async def test_row_33_control_character_in_token(bad):
+async def test_control_character_in_token(bad):
     secret = f"secret{bad}value"
     agent = _Agent(httpx.Response(200, json={"token": secret}))
 
@@ -813,7 +807,7 @@ async def test_row_33_control_character_in_token(bad):
 
 
 @pytest.mark.parametrize(("code", "status"), CODES, ids=[c.value for c, _ in CODES])
-def test_row_34_retryable(code, status):
+def test_retryable(code, status):
     err = AgentError(code.value, "")
     assert err.retryable == (
         code in (AgentCode.RESOURCE_EXHAUSTED, AgentCode.UNAVAILABLE)
@@ -857,7 +851,7 @@ def test_stub_source_satisfies_protocol():
 
 
 @pytest.mark.asyncio
-async def test_row_35_resource_transport_attaches_bearer():
+async def test_resource_transport_attaches_bearer():
     source = _StubSource()
     server = _Resource()
     auth = ResourceTransport(source, RESOURCE, ["read"])
@@ -886,7 +880,7 @@ async def test_resource_transport_scopes_are_a_copy():
 
 
 @pytest.mark.asyncio
-async def test_row_36_source_error_propagates_and_nothing_is_sent():
+async def test_source_error_propagates_and_nothing_is_sent():
     declined = AgentError(AgentCode.PERMISSION_DENIED.value, "the human declined")
     server = _Resource()
     auth = ResourceTransport(_StubSource(error=declined), RESOURCE)
@@ -900,7 +894,7 @@ async def test_row_36_source_error_propagates_and_nothing_is_sent():
     assert server.requests == []
 
 
-def test_row_37_resource_transport_requires_source_and_resource():
+def test_resource_transport_requires_source_and_resource():
     with pytest.raises(ConfigError):
         ResourceTransport(None, RESOURCE)  # type: ignore[arg-type]
     with pytest.raises(ConfigError):
@@ -908,7 +902,7 @@ def test_row_37_resource_transport_requires_source_and_resource():
 
 
 @pytest.mark.asyncio
-async def test_row_38_existing_authorization_is_replaced_and_caller_headers_untouched():
+async def test_existing_authorization_is_replaced_and_caller_headers_untouched():
     server = _Resource()
     caller_headers = {"Authorization": "Bearer stale"}
     auth = ResourceTransport(_StubSource(), RESOURCE)
@@ -922,7 +916,7 @@ async def test_row_38_existing_authorization_is_replaced_and_caller_headers_unto
 
 
 @pytest.mark.asyncio
-async def test_row_45_origin_compares_without_case_or_default_port():
+async def test_origin_compares_without_case_or_default_port():
     source = _StubSource()
     server = _Resource()
     auth = ResourceTransport(source, "https://API.example")
@@ -944,7 +938,7 @@ async def test_row_45_origin_compares_without_case_or_default_port():
     "url",
     ["https://other.example/x", "http://api.example/x", "https://api.example:8443/x"],
 )
-async def test_row_46_other_origin_is_sent_unchanged(url):
+async def test_other_origin_is_sent_unchanged(url):
     source = _StubSource()
     server = _Resource()
     auth = ResourceTransport(source, "https://api.example")
@@ -960,7 +954,7 @@ async def test_row_46_other_origin_is_sent_unchanged(url):
     "resource",
     ["http://api.example", "http://[::ffff:127.0.0.1]", "http://localhost.example"],
 )
-def test_row_47_http_resource_off_loopback_is_a_config_error(resource):
+def test_http_resource_off_loopback_is_a_config_error(resource):
     source = _StubSource()
 
     with pytest.raises(ConfigError, match="loopback"):
@@ -979,7 +973,7 @@ def test_row_47_http_resource_off_loopback_is_a_config_error(resource):
         ("http://[::1]:3000", "http://[::1]:3000/x"),
     ],
 )
-async def test_row_48_http_loopback_resource(resource, url):
+async def test_http_loopback_resource(resource, url):
     server = _Resource()
     auth = ResourceTransport(_StubSource(), resource)
 
@@ -993,13 +987,13 @@ async def test_row_48_http_loopback_resource(resource, url):
     "resource",
     ["urn:example:api", "api.example", "ftp://api.example", "https://", "http://[::1"],
 )
-def test_row_49_resource_without_an_http_origin_is_a_config_error(resource):
+def test_resource_without_an_http_origin_is_a_config_error(resource):
     with pytest.raises(ConfigError, match="https or http URL"):
         ResourceTransport(_StubSource(), resource)
 
 
 @pytest.mark.asyncio
-async def test_row_50_duplicate_authorization_headers_end_as_one():
+async def test_duplicate_authorization_headers_end_as_one():
     server = _Resource()
     auth = ResourceTransport(_StubSource(), RESOURCE)
 
@@ -1023,7 +1017,7 @@ def _redirecting(location: str, requests: list[httpx.Request]) -> httpx.MockTran
 
 
 @pytest.mark.asyncio
-async def test_row_51_redirect_to_another_origin_drops_the_token():
+async def test_redirect_to_another_origin_drops_the_token():
     requests: list[httpx.Request] = []
     transport = _redirecting("https://other.example/x", requests)
     auth = ResourceTransport(_StubSource(), RESOURCE)
@@ -1042,7 +1036,7 @@ async def test_row_51_redirect_to_another_origin_drops_the_token():
 
 
 @pytest.mark.asyncio
-async def test_row_52_redirect_within_the_origin_keeps_the_token():
+async def test_redirect_within_the_origin_keeps_the_token():
     requests: list[httpx.Request] = []
     transport = _redirecting("/elsewhere", requests)
     auth = ResourceTransport(_StubSource(), RESOURCE)

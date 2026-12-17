@@ -212,11 +212,11 @@ async def _seed_pkce_state(
 @pytest.mark.parametrize(
     ("endpoint", "allowed"),
     [
-        pytest.param("http://auth.example.com/token", False, id="row-12a-plaintext"),
-        pytest.param("http://[::1]:3000/token", True, id="row-12b-loopback"),
+        pytest.param("http://auth.example.com/token", False, id="plaintext"),
+        pytest.param("http://[::1]:3000/token", True, id="loopback"),
     ],
 )
-async def test_rows_12a_and_12b_completion_token_endpoint(endpoint, allowed):
+async def test_completion_token_endpoint(endpoint, allowed):
     storage = NamespacedStorage(InMemoryBackend(), "client:test_user:server:test:oauth")
     coordinator = AsyncMock()
     await _seed_pkce_state(storage, "state", token_endpoint=endpoint)

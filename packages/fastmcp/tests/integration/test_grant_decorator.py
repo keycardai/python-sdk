@@ -111,7 +111,7 @@ class TestGrantDecoratorExecution:
     @pytest.mark.asyncio
     @patch('keycardai.fastmcp.provider.get_access_token')
     @pytest.mark.parametrize(
-        "reason", [None, pytest.param("policy_denied", id="row_5a")],
+        "reason", [None, pytest.param("policy_denied", id="policy-denied")],
     )
     async def test_grant_decorator_token_exchange_failure_with_injected_client(
         self, mock_get_token, auth_provider_config, mock_client_factory, reason

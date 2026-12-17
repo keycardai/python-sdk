@@ -90,9 +90,9 @@ def test_verifies_rfc_9964_compact_jws(algorithm):
 @pytest.mark.parametrize(
     "algorithm",
     [
-        pytest.param("ML-DSA-44", id="row_17a"),
-        pytest.param("ML-DSA-65", id="row_17b"),
-        pytest.param("ML-DSA-87", id="row_17c"),
+        pytest.param("ML-DSA-44", id="ML-DSA-44"),
+        pytest.param("ML-DSA-65", id="ML-DSA-65"),
+        pytest.param("ML-DSA-87", id="ML-DSA-87"),
     ],
 )
 async def test_verifies_shared_access_token(algorithm, mock_jwks):
@@ -107,7 +107,7 @@ async def test_verifies_shared_access_token(algorithm, mock_jwks):
 
 
 @pytest.mark.asyncio
-async def test_row_18_rejects_tampered_mldsa_signature(mock_jwks):
+async def test_rejects_tampered_mldsa_signature(mock_jwks):
     algorithm = "ML-DSA-65"
     mock_jwks.return_value = [VECTORS[algorithm]["jwk"]]
     signing_input, encoded = _access_token(algorithm).rsplit(".", 1)
@@ -118,7 +118,7 @@ async def test_row_18_rejects_tampered_mldsa_signature(mock_jwks):
 
 
 @pytest.mark.asyncio
-async def test_row_19_rejects_wrong_resolved_algorithm(mock_jwks):
+async def test_rejects_wrong_resolved_algorithm(mock_jwks):
     algorithm = "ML-DSA-65"
     wrong = "ML-DSA-44"
     jwk = {**VECTORS[wrong]["jwk"], "kid": VECTORS[algorithm]["jwk"]["kid"]}
@@ -132,7 +132,7 @@ async def test_row_19_rejects_wrong_resolved_algorithm(mock_jwks):
 
 
 @pytest.mark.asyncio
-async def test_row_20_rejects_mldsa_by_default_before_resolution(mock_jwks):
+async def test_rejects_mldsa_by_default_before_resolution(mock_jwks):
     verifier = _verifier()
     with patch.object(verifier, "_resolve_and_cache_key") as resolve:
         with pytest.raises(InvalidTokenError, match="Unsupported JWT algorithm"):
@@ -142,7 +142,7 @@ async def test_row_20_rejects_mldsa_by_default_before_resolution(mock_jwks):
 
 
 @pytest.mark.asyncio
-async def test_row_21_verifies_es256_token(mock_jwks):
+async def test_verifies_es256_token(mock_jwks):
     key = ECKey.generate_key("P-256")
     wrong_curve = ECKey.generate_key("P-384")
     mock_jwks.return_value = [
@@ -173,7 +173,7 @@ def test_rejects_mldsa_configuration_without_runtime_support(monkeypatch, error)
 
 
 @pytest.mark.asyncio
-async def test_row_2_reuses_resolved_key_for_same_issuer_kid_and_alg(mock_jwks):
+async def test_reuses_resolved_key_for_same_issuer_kid_and_alg(mock_jwks):
     algorithm = "ML-DSA-65"
     mock_jwks.return_value = [VECTORS[algorithm]["jwk"]]
     verifier = _verifier(algorithm)
@@ -184,7 +184,7 @@ async def test_row_2_reuses_resolved_key_for_same_issuer_kid_and_alg(mock_jwks):
 
 
 @pytest.mark.asyncio
-async def test_row_9_coalesces_same_issuer_kid_and_alg(mock_jwks):
+async def test_coalesces_same_issuer_kid_and_alg(mock_jwks):
     algorithm = "ML-DSA-65"
     mock_jwks.return_value = [VECTORS[algorithm]["jwk"]]
     verifier = _verifier(algorithm)
@@ -198,7 +198,7 @@ async def test_row_9_coalesces_same_issuer_kid_and_alg(mock_jwks):
 
 
 @pytest.mark.asyncio
-async def test_rows_21_and_22_only_resolve_rsa_with_default_algorithms(mock_jwks, rsa):
+async def test_only_resolve_rsa_with_default_algorithms(mock_jwks, rsa):
     akp = VECTORS["ML-DSA-65"]["jwk"]
     mock_jwks.return_value = [rsa[1], akp]
     verifier = _verifier()
@@ -216,7 +216,7 @@ async def test_rows_21_and_22_only_resolve_rsa_with_default_algorithms(mock_jwks
 
 
 @pytest.mark.asyncio
-async def test_row_23a_skips_akp_before_matching_rsa_with_no_declared_alg(
+async def test_skips_akp_before_matching_rsa_with_no_declared_alg(
     mock_jwks, rsa
 ):
     akp = VECTORS["ML-DSA-44"]["jwk"]
@@ -229,7 +229,7 @@ async def test_row_23a_skips_akp_before_matching_rsa_with_no_declared_alg(
 
 
 @pytest.mark.asyncio
-async def test_row_23b_verifies_rsa_and_mldsa_with_same_kid(mock_jwks, rsa):
+async def test_verifies_rsa_and_mldsa_with_same_kid(mock_jwks, rsa):
     algorithm = "ML-DSA-44"
     akp = VECTORS[algorithm]["jwk"]
     mock_jwks.return_value = [akp, {**rsa[1], "kid": akp["kid"]}]
@@ -241,7 +241,7 @@ async def test_row_23b_verifies_rsa_and_mldsa_with_same_kid(mock_jwks, rsa):
 
 
 @pytest.mark.asyncio
-async def test_row_23c_different_declared_algorithm_does_not_refetch(mock_jwks):
+async def test_different_declared_algorithm_does_not_refetch(mock_jwks):
     akp = VECTORS["ML-DSA-44"]["jwk"]
     mock_jwks.return_value = [akp]
     verifier = _verifier("ML-DSA-44", "ML-DSA-65")
@@ -274,7 +274,7 @@ async def test_algorithm_miss_refetches_after_cooldown(mock_jwks):
 
 
 @pytest.mark.asyncio
-async def test_row_23d_wrong_ec_curve_is_key_not_found(mock_jwks):
+async def test_wrong_ec_curve_is_key_not_found(mock_jwks):
     key = ECKey.generate_key("P-384")
     mock_jwks.return_value = [{**key.as_dict(private=False), "kid": "ec"}]
     with pytest.raises(JWKSKeyNotFoundError):
@@ -286,7 +286,7 @@ async def test_row_23d_wrong_ec_curve_is_key_not_found(mock_jwks):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("algorithm", ALGORITHMS)
-async def test_row_24_imports_each_akp_key_with_declared_algorithm(
+async def test_imports_each_akp_key_with_declared_algorithm(
     algorithm, mock_jwks, rsa
 ):
     akp = VECTORS[algorithm]["jwk"]
@@ -303,10 +303,10 @@ async def test_row_24_imports_each_akp_key_with_declared_algorithm(
 @pytest.mark.parametrize(
     "changes",
     [
-        pytest.param({"pub": "*"}, id="row_25_malformed_pub"),
+        pytest.param({"pub": "*"}, id="malformed_pub"),
         pytest.param({"pub": "AAA"}, id="short_pub"),
         pytest.param({"priv": ""}, id="private_key"),
-        pytest.param({"alg": "ML-DSA-unknown"}, id="row_26_unknown_algorithm"),
+        pytest.param({"alg": "ML-DSA-unknown"}, id="unknown_algorithm"),
         pytest.param({"alg": None}, id="missing_algorithm"),
         pytest.param({"use": "enc"}, id="wrong_use"),
         pytest.param({"key_ops": ["sign"]}, id="no_verify_operation"),

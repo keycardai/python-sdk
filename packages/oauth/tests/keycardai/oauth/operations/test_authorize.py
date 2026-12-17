@@ -278,7 +278,7 @@ GRANT_ERROR = object()
         ),
         pytest.param(
             302, b'{"error":"invalid_grant"}', OAuthHttpError, {"status_code": 302},
-            id="row-12c-3xx-error-body-is-http-error",
+            id="3xx-error-body-is-http-error",
         ),
         pytest.param(
             400, b'{"error":"invalid_grant"}', GRANT_ERROR, {"error": "invalid_grant"},
@@ -365,7 +365,7 @@ class TestExchangeAuthorizationCode:
 
 
 class TestRefreshTokenGrant:
-    """Spec row 15: the refresh step of the authorization-code flow."""
+    """The refresh step of the authorization-code flow."""
 
     def _ctx(self, transport, auth=None):
         return HTTPContext(

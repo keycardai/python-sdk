@@ -183,7 +183,7 @@ def clock():
 
 
 class TestJwksDiscoveryFailureCaching:
-    def test_row_11_cached_issuer_does_not_wait_for_other_issuer_discovery(self, clock):
+    def test_cached_issuer_does_not_wait_for_other_issuer_discovery(self, clock):
         warm_uri = "https://example.com/.well-known/jwks.json"
         cold_issuer = "https://other.example.com"
         cold_uri = f"{cold_issuer}/.well-known/jwks.json"
@@ -211,7 +211,7 @@ class TestJwksDiscoveryFailureCaching:
             assert cold.result(timeout=5) == cold_uri
         assert discover.call_count == 2
 
-    def test_row_11_discovery_is_paced_after_network_failure(self, clock):
+    def test_discovery_is_paced_after_network_failure(self, clock):
         verifier, discover = _verifier_with(
             [NetworkError(ConnectionError("refused")), _metadata()]
         )
@@ -408,13 +408,13 @@ class TestJwksDiscoveryConcurrency:
 @pytest.mark.parametrize(
     ("failure", "delay", "next_kid"),
     [
-        pytest.param(NetworkError(ConnectionError("refused")), 1.2, KID, id="jwks-row-10"),
+        pytest.param(NetworkError(ConnectionError("refused")), 1.2, KID, id="jwks-connection-refused"),
         pytest.param(
-            HttpResponse(429, {"Retry-After": "120"}, b""), 60, "other", id="jwks-row-20"
+            HttpResponse(429, {"Retry-After": "120"}, b""), 60, "other", id="jwks-rate-limit"
         ),
     ],
 )
-async def test_row_10_network_backoff_and_row_20_key_set_scope(
+async def test_network_backoff_and_key_set_scope(
     clock, failure, delay, next_kid
 ):
     verifier, _ = _verifier_with([])
@@ -439,7 +439,7 @@ async def test_row_10_network_backoff_and_row_20_key_set_scope(
 
 
 @pytest.mark.asyncio
-async def test_row_10_retry_cache_is_bounded_and_clear_skips_pending_failures(clock):
+async def test_retry_cache_is_bounded_and_clear_skips_pending_failures(clock):
     verifier, _ = _verifier_with([])
     failure = JWKSFetchError("unavailable", cause=NetworkError(ConnectionError("reset")))
     fetch = AsyncMock(side_effect=failure)

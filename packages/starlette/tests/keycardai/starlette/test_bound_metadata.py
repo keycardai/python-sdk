@@ -1,6 +1,6 @@
 """Conformance: oauth-metadata-endpoints v3.
 
-Rows 8d-8f cover stateless APIs, which are not present here. Row 10a covers
+The Starlette integration does not provide stateless APIs. Coverage includes
 detectable misregistration; Starlette cannot see an enclosing app's mount.
 """
 
@@ -48,12 +48,12 @@ def metadata_app(*, issuer=ISSUER, **options):
 @pytest.mark.parametrize(
     ("suffix", "identifier"),
     [
-        pytest.param("", ORIGIN, id="row_1"),
-        pytest.param("/mcp", IDENTIFIER, id="row_7"),
-        pytest.param("/mcp?v=1", f"{IDENTIFIER}?v=1", id="row_7_query"),
+        pytest.param("", ORIGIN, id="origin"),
+        pytest.param("/mcp", IDENTIFIER, id="mounted-path"),
+        pytest.param("/mcp?v=1", f"{IDENTIFIER}?v=1", id="query"),
     ],
 )
-def test_row_1_7_publishes_exact_identifier_at_public_path(suffix, identifier):
+def test_publishes_exact_identifier_at_public_path(suffix, identifier):
     app = metadata_app(resource_identifier=identifier, jwks=JsonWebKeySet(keys=[]))
     with TestClient(app, base_url="http://internal") as client:
         response = client.get(
@@ -88,7 +88,7 @@ def upstream(monkeypatch):
     return upstream, document
 
 
-def test_row_4a_4b_and_integration_2_zone_proxy(upstream):
+def test_zone_proxy(upstream):
     mock, document = upstream
     app = metadata_app(resource_identifiers_by_zone=ZONES)
     with TestClient(app) as client:
@@ -106,7 +106,7 @@ def test_row_4a_4b_and_integration_2_zone_proxy(upstream):
 
 
 @pytest.mark.parametrize("zone_issuers", [None, {"a": "http://auth.example"}])
-def test_row_12_metadata_proxy_rejects_plaintext_issuer(upstream, zone_issuers):
+def test_metadata_proxy_rejects_plaintext_issuer(upstream, zone_issuers):
     mock, _ = upstream
     with pytest.raises(ConfigError, match="issuer must use HTTPS"):
         authorization_server_metadata("http://auth.example", zone_issuers=zone_issuers)
@@ -116,14 +116,14 @@ def test_row_12_metadata_proxy_rejects_plaintext_issuer(upstream, zone_issuers):
 @pytest.mark.parametrize(
     "issuer", ["http://localhost:8080", "http://127.0.0.1", "http://[::1]:3000"]
 )
-def test_row_12b_metadata_proxy_allows_loopback(upstream, issuer):
+def test_metadata_proxy_allows_loopback(upstream, issuer):
     mock, document = upstream
     with TestClient(metadata_app(issuer=issuer)) as client:
         assert client.get(AS_PATH).json() == document
     mock.get.assert_called_once_with(f"{issuer}{AS_PATH}")
 
 
-def test_row_4b_unknown_zone_can_match_another_route(upstream):
+def test_unknown_zone_can_match_another_route(upstream):
     async def fallback(request):
         return PlainTextResponse("other route")
 
@@ -190,14 +190,14 @@ def zone_metadata_client(monkeypatch):
         f"/configured{AS_PATH}/{{zone}}",
     ],
 )
-def test_row_4b_8c_rejects_invalid_zone_ids(zone_metadata_client, path, zone):
+def test_rejects_invalid_zone_ids(zone_metadata_client, path, zone):
     client, requests = zone_metadata_client
     response = client.get(path.format(zone=zone))
     assert response.status_code == 404
     assert requests == []
 
 
-def test_row_4b_8c_valid_zone_id_publishes_and_proxies_metadata(zone_metadata_client):
+def test_valid_zone_id_publishes_and_proxies_metadata(zone_metadata_client):
     client, requests = zone_metadata_client
     response = client.get(f"{RESOURCE_PATH}/{VALID_ZONE}/mcp")
     assert response.status_code == 200
@@ -212,7 +212,7 @@ def test_row_4b_8c_valid_zone_id_publishes_and_proxies_metadata(zone_metadata_cl
 
 
 @pytest.mark.parametrize("prefix", ["/gateway/edge", "/gateway%2Fedge"])
-def test_row_8c_uses_zone_from_rewritten_path(zone_metadata_client, prefix):
+def test_uses_zone_from_rewritten_path(zone_metadata_client, prefix):
     client, requests = zone_metadata_client
     resource = client.get(f"{prefix}{RESOURCE_PATH}/{VALID_ZONE}/mcp")
     assert resource.status_code == 200
@@ -226,13 +226,13 @@ def test_row_8c_uses_zone_from_rewritten_path(zone_metadata_client, prefix):
 @pytest.mark.parametrize(
     "options",
     [
-        pytest.param({"resource_identifier": "urn:example:service"}, id="row_8_urn"),
-        pytest.param({"multi_resource": True, "audience": ["a", "b"]}, id="row_8_list"),
-        pytest.param({"allow_any_audience": True}, id="rows_8_8a_any"),
-        pytest.param({"multi_resource": True}, id="row_8a_no_audience"),
+        pytest.param({"resource_identifier": "urn:example:service"}, id="urn"),
+        pytest.param({"multi_resource": True, "audience": ["a", "b"]}, id="list"),
+        pytest.param({"allow_any_audience": True}, id="any-audience"),
+        pytest.param({"multi_resource": True}, id="no_audience"),
     ],
 )
-def test_row_8_8a_verifier_only_leaves_as_and_jwks_available(options, upstream):
+def test_verifier_only_leaves_as_and_jwks_available(options, upstream):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         app = metadata_app(jwks=JsonWebKeySet(keys=[]), **options)
@@ -253,12 +253,12 @@ def test_row_8_8a_verifier_only_leaves_as_and_jwks_available(options, upstream):
         {"resource_identifiers_by_zone": ZONES, "allow_any_audience": True},
     ],
 )
-def test_row_8b_conflicting_modes(options):
+def test_conflicting_modes(options):
     with pytest.raises(ResourceBindingConfigError):
         metadata_app(**options)
 
 
-def test_row_8c_warns_once_and_preserves_legacy_derivation():
+def test_warns_once_and_preserves_legacy_derivation():
     with pytest.warns(
         LegacyResourceBindingWarning, match="resource_identifier"
     ) as caught:
@@ -271,7 +271,7 @@ def test_row_8c_warns_once_and_preserves_legacy_derivation():
         assert response.json()["resource"] == "https://testserver/mcp"
 
 
-def test_row_8a_8c_application_managed_handler():
+def test_application_managed_handler():
     metadata = ProtectedResourceMetadata(authorization_servers=[ISSUER])
     with pytest.warns(LegacyResourceBindingWarning, match="resource_identifier"):
         protected_resource_metadata(metadata)
@@ -289,7 +289,7 @@ def test_row_8a_8c_application_managed_handler():
         assert client.get(f"{RESOURCE_PATH}/mcp").json()["resource"] == IDENTIFIER
 
 
-def test_row_1_explicit_handler_preserves_configured_issuers():
+def test_explicit_handler_preserves_configured_issuers():
     metadata = ProtectedResourceMetadata(
         authorization_servers=[ISSUER, "https://another.example/issuer"],
     )
@@ -306,12 +306,12 @@ def test_row_1_explicit_handler_preserves_configured_issuers():
     "identifier",
     ["https://例.example/mcp", "https://api.example.com/例"],
 )
-def test_row_1_rejects_non_ascii_resource_identifiers(identifier):
+def test_rejects_non_ascii_resource_identifiers(identifier):
     with pytest.raises(ResourceBindingConfigError, match="ASCII"):
         metadata_app(resource_identifier=identifier)
 
 
-def test_row_9_distinct_single_resource_routes():
+def test_distinct_single_resource_routes():
     routes = []
     for path in ("/mcp", "/tools"):
         provider = AuthProvider(zone_url=ISSUER, resource_identifier=f"{ORIGIN}{path}")
@@ -329,7 +329,7 @@ def test_row_9_distinct_single_resource_routes():
             )
 
 
-def test_row_9a_zone_documents_and_port():
+def test_zone_documents_and_port():
     options = {**ZONES, "c": "urn:example:resource"}
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -347,12 +347,12 @@ def test_row_9a_zone_documents_and_port():
         assert client.get(f"{RESOURCE_PATH}/c/mcp").status_code == 404
 
 
-def test_row_9b_zone_documents_require_issuer():
+def test_zone_documents_require_issuer():
     with pytest.raises(ResourceBindingConfigError, match="base issuer"):
         metadata_app(issuer="", resource_identifiers_by_zone=ZONES)
 
 
-def test_row_9c_shared_document_and_zone_proxy(upstream):
+def test_shared_document_and_zone_proxy(upstream):
     app = metadata_app(
         multi_resource=True,
         resource_identifiers_by_zone=dict.fromkeys(ZONES, IDENTIFIER),
@@ -369,7 +369,7 @@ def test_row_9c_shared_document_and_zone_proxy(upstream):
         assert client.get(AS_PATH).status_code == 404
 
 
-def test_row_9d_shared_requires_identical_identifiers():
+def test_shared_requires_identical_identifiers():
     with pytest.raises(ResourceBindingConfigError, match="identical"):
         metadata_app(multi_resource=True, resource_identifiers_by_zone=ZONES)
 
@@ -384,12 +384,12 @@ def test_row_9d_shared_requires_identical_identifiers():
         {"resource_identifier": "https://api.example.com/#"},
     ],
 )
-def test_row_1_9a_rejects_invalid_identifiers_and_ambiguous_routes(options):
+def test_rejects_invalid_identifiers_and_ambiguous_routes(options):
     with pytest.raises(ResourceBindingConfigError):
         metadata_app(**options)
 
 
-def test_row_10_root_registration_and_mounted_challenge():
+def test_root_registration_and_mounted_challenge():
     @requires("authenticated")
     async def protected(request):
         return PlainTextResponse("ok")
@@ -413,7 +413,7 @@ def test_row_10_root_registration_and_mounted_challenge():
         assert f'resource_metadata="{ORIGIN}{public_path}"' in challenge
 
 
-def test_row_10a_explicit_wrong_mount_is_rejected():
+def test_explicit_wrong_mount_is_rejected():
     with pytest.raises(ResourceBindingConfigError, match="must be registered"):
         well_known_metadata_mount(
             ISSUER, "/app/.well-known", resource_identifier=IDENTIFIER
