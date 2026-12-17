@@ -3,7 +3,7 @@
 
 ## 0.52.3-keycardai-oauth (2026-12-16)
 - fix(keycardai-oauth): do not follow authorization server redirects (SDK-260) (#629)
-- test(keycardai-oauth): cover an empty Basic user_id (SDK-231) (#624)
+- test(keycardai-oauth): cover an empty Basic user_id in row 43 (SDK-231) (#624)
 
 ## 0.52.2-keycardai-oauth (2026-12-16)
 - fix(keycardai-oauth): require HTTPS for authorization server URLs (#621)
@@ -44,7 +44,7 @@
 
 
 - feat(keycardai-oauth)!: add token introspection (ID-881) (#541)
-- Adds introspect_token to Client and AsyncClient. The endpoint comes only from the introspection_endpoint in supplied or discovered metadata, and must be HTTPS.
+- Adds introspect_token to Client and AsyncClient per keycard-sdk-spec token-introspection v1 (spec#100). The endpoint comes only from the introspection_endpoint in supplied or discovered metadata, and must be HTTPS.
 - BREAKING CHANGE(keycardai-oauth): ResolvedEndpoints.introspect is Optional and has no {issuer}/oauth2/introspect default; it is None when metadata does not advertise introspection_endpoint and no override is set.
 
 ## 0.46.3-keycardai-oauth (2026-11-26)
@@ -61,6 +61,7 @@
 
 - fix(keycardai-oauth): validate zone ids before building zone URLs (#535)
 - * fix(keycardai-oauth): validate zone ids before building zone URLs
+- * test(keycardai-oauth): cite multi-zone support row 4
 - ---------
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 
@@ -84,7 +85,7 @@ Co-authored-by: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.gith
 - feat(keycardai-oauth)!: bind credentials to grant clients (#491)
 - Client and AsyncClient take the application credential at construction and
 use it for client credentials, device authorization, code exchange, refresh
-and impersonation (SDK-118). A client constructed with
+and impersonation (keycard-sdk-spec#154, SDK-118). A client constructed with
 client_id and no client_secret is a public client. Per-call credential on the
 client methods, and per-call client_id on the device operations, emit
 LegacyGrantCredentialWarning.
@@ -97,13 +98,14 @@ credentials, code exchange, refresh and impersonation.
 
 - feat(keycardai-oauth): actor token source on the token exchange client (SDK-99) (#488)
 - * feat(keycardai-oauth): actor token source on the token exchange client (SDK-99)
+- Implements keycardai/keycard-sdk-spec token-exchange.md rows 23-26
 - Refs SDK-99
 - * fix(keycardai-oauth): bound synchronous actor token lookup (SDK-99)
 - * fix(keycardai-oauth): retry asyncio source timeouts on Python 3.10 (SDK-99)
 - * fix(keycardai-oauth): preserve actor lookup timeout error type (SDK-99)
 - * fix(keycardai-oauth): call synchronous actor sources on the caller thread (SDK-99)
 - * fix(keycardai-oauth): retry dropped actor source connections (SDK-99)
-- * fix(keycardai-oauth): classify workload identity source retryability (SDK-99)
+- * fix(keycardai-oauth): classify workload identity source retryability per spec#159 (SDK-99)
 - ---------
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
@@ -120,7 +122,7 @@ round trip, as Go does with one context.WithTimeout. httpx's timeout
 alone applies to each phase of the request, and the credential call had
 no bound. Running out of time raises NetworkError, so poll until done
 stops with DevicePollError and a doubled interval. An exception the
-credential raises propagates unchanged.
+credential raises propagates unchanged (unit row 27).
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - * fix(keycardai-oauth): a cancelled device poll stops even as its bounded call finishes
 - asyncio.wait_for on Python 3.10 and 3.11 can return the inner result when
@@ -151,6 +153,7 @@ Co-authored-by: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.gith
 
 - feat(keycardai-oauth): SPIFFE JWT-SVID workload identity source (SDK-100) (#489)
 - * feat(keycardai-oauth): SPIFFE JWT-SVID workload identity source (SDK-100)
+- Implements keycardai/keycard-sdk-spec workload-identity.md SPIFFE Workload API source
 - Refs SDK-100
 - * fix(keycardai-oauth): make workload identity configuration errors non-retryable
 - * fix(keycardai-oauth): validate SPIFFE IDs at construction
@@ -163,7 +166,7 @@ Co-authored-by: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.gith
 
 - feat(keycardai-oauth)!: token revocation (ID-881) (#484)
 - * feat(keycardai-oauth): token revocation (ID-881)
-- Add AsyncClient.revoke_token and drop the {issuer}/oauth2/revoke endpoint fallback.
+- Add AsyncClient.revoke_token per keycard-sdk-spec#145 and drop the {issuer}/oauth2/revoke endpoint fallback.
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
 - * fix(keycardai-oauth): send an enum token_type_hint as its value
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
@@ -221,7 +224,7 @@ Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
 - * fix(keycardai-oauth): ignore harmless gzip/deflate trailers while keeping them bounded
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
-- * fix(keycardai-oauth): advertise only bounded encodings and test oversized device poll responses
+- * fix(keycardai-oauth): advertise only bounded encodings and cover device row 36
 - ---------
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Larry Osakwe <larry@keycard.ai>
@@ -232,7 +235,7 @@ Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
 
 - fix(keycardai-oauth): bind device client authentication to the client's issuer (#467)
 - With pre-discovered metadata, the device grant now compares metadata.issuer with the client's issuer, ignoring a trailing slash, and passes the client's issuer to the credential. A mismatch raises ConfigError before client authentication or any request.
-- SDK-124.
+- Implements keycard-sdk-spec#140, specs/oauth-client/device-authorization.md unit row 35. SDK-124.
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
@@ -336,6 +339,8 @@ check_client_authentication(), so require_client_authenticator raises
 ConfigError before any request, discovery and the resource metadata fetch
 included, when client_id is not set. client_credentials and token
 exchange do not check.
+- Workload Identity spec-version 4 (rows 4d, 4e), Authorization Code with
+PKCE spec-version 8 (row 34), Device Authorization spec-version 5 (row 34).
 - Refs SDK-122
 - Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
 
@@ -364,7 +369,8 @@ SDK-120.
 - feat(keycardai-oauth): poll until done for the device grant (#433)
 - * feat(keycardai-oauth): poll until done for the device grant
 - Adds AsyncClient.wait_for_device_token, which polls until the person
-approves or denies the request, per RFC 8628 Section 3.5.
+approves or denies the request, per RFC 8628 Section 3.5 and the spec's
+poll-until-done rules.
 - It waits the interval before each poll, including the first, through
 the client's clock. On authorization_pending it polls again, and on
 slow_down it adds 5 seconds to the interval for the next poll and every
@@ -386,8 +392,8 @@ or an interval argument that is not an integer is a ConfigError.
 - examples/device_authorization runs the flow against a zone.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - * test(keycardai-oauth): slow_down increases accumulate across polls
-- Tests send two slow_down responses, both consecutively and with an
-authorization_pending response between them, and expect the interval to rise by 5
+- Row 9 is a table. The new rows send two slow_down responses, in a row
+and with a pending between them, and expect the interval to rise by 5
 each time (RFC 8628 Section 3.5). A loop that resets to
 authorization.interval + 5 fails them.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -435,7 +441,8 @@ follows in the next change.
 - - Discovered metadata without token_endpoint raises
   MissingTokenEndpointError on Client and AsyncClient. It subclasses
   both AuthorizationServerDiscoveryError and ConfigError, so device
-  polling rejects malformed discovered and caller-supplied metadata alike. Existing except AuthorizationServerDiscoveryError blocks
+  grant unit row 30 holds for discovered metadata as well as for
+  metadata=. Existing except AuthorizationServerDiscoveryError blocks
   still catch it. ConfigError takes an optional cause.
 - When discovered metadata fails a device endpoint check and is older
   than negative_ttl, AsyncClient discovers again without emptying the
@@ -469,7 +476,7 @@ model_dump_json() still include it, so a persisted value can poll.
   as every other operation does. The request's own headers, including
   client authentication, win over both.
 - check_endpoint raises ConfigError for an endpoint that is not a string
-  or that urlsplit cannot parse. It raised
+  or that urlsplit cannot parse, as spec row 30 requires. It raised
   ValueError, AttributeError, or TypeError, which also skipped the
   rediscovery after negative_ttl.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -478,7 +485,7 @@ model_dump_json() still include it, so a persisted value can poll.
 - feat(keycardai-oauth): refresh with a credential (#431)
 - * feat(keycardai-oauth): refresh with a credential
 - Adds the credential option to the refresh step in Authorization Code
-with PKCE. AsyncClient.refresh_token_grant and
+with PKCE (spec-version 5). AsyncClient.refresh_token_grant and
 refresh_authorization take credential=. The credential's client
 authentication is called with the token endpoint, and its headers and
 form fields go on the request in place of the client's auth strategy
@@ -621,7 +628,7 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
 
 - feat(keycardai-oauth): refresh a grant from the authorization-code flow (SDK-15) (#344)
-- Adds the refresh step: refresh_token_grant / refresh_token_grant_async operations, a refresh_token_grant method on AsyncClient and Client, and refresh_authorization in pkce/web.py with complete_authorization's entry modes. A public client sends client_id in the body; a confidential client uses HTTP Basic and omits it. A rotated refresh_token comes back on the TokenResponse for the caller to store. An OAuth error response raises RefreshGrantError, whose retryable is False for invalid_grant and otherwise follows OAuthProtocolError.
+- Adds the refresh step from authorization-code-pkce.md spec-version 4: refresh_token_grant / refresh_token_grant_async operations, a refresh_token_grant method on AsyncClient and Client, and refresh_authorization in pkce/web.py with complete_authorization's entry modes. A public client sends client_id in the body; a confidential client uses HTTP Basic and omits it. A rotated refresh_token comes back on the TokenResponse for the caller to store. An OAuth error response raises RefreshGrantError, whose retryable is False for invalid_grant and otherwise follows OAuthProtocolError.
 
 ## 0.32.0-keycardai-oauth (2026-10-08)
 
@@ -686,7 +693,7 @@ an explicit port with a query string, and the verifier path that reaches it.
 
 
 - feat(keycardai-oauth): align the framework providers onto discover_credential
-- ECO-363. The fastmcp, mcp, and starlette providers ran their own env-discovery dialect (only eks_workload_identity and web_identity selectors, client-secret vars silently winning before the selector was read, zone via KEYCARD_ZONE_ID and KEYCARD_BASE_URL), so KEYCARD_APPLICATION_CREDENTIAL_TYPE=workload_identity broke a fastmcp deployment. discover_credential is now the single implementation: web_identity becomes a canonical selector with KEYCARD_WEB_IDENTITY_KEY_STORAGE_DIR as a resolvable source under the existing ambiguity rules, CredentialDiscoveryError carries typed reason constants, and the three providers call the factory, mapping ABSENT to their no-credential path. Behavior change with migration notes in each provider changelog: client-secret vars beside another credential source no longer win silently; startup fails with the ambiguity error naming KEYCARD_APPLICATION_CREDENTIAL_TYPE as the remedy. KEYCARD_ZONE_URL is canonical; KEYCARD_ZONE_ID and KEYCARD_BASE_URL keep working with a DeprecationWarning. Provider floors rise to keycardai-oauth 0.29.0; oauth releases first and the providers follow via dispatched bumps.
+- ECO-363. The fastmcp, mcp, and starlette providers ran their own env-discovery dialect (only eks_workload_identity and web_identity selectors, client-secret vars silently winning before the selector was read, zone via KEYCARD_ZONE_ID and KEYCARD_BASE_URL), so KEYCARD_APPLICATION_CREDENTIAL_TYPE=workload_identity per the spec broke a fastmcp deployment. discover_credential is now the single implementation: web_identity becomes a canonical selector with KEYCARD_WEB_IDENTITY_KEY_STORAGE_DIR as a resolvable source under the existing ambiguity rules, CredentialDiscoveryError carries typed reason constants, and the three providers call the factory, mapping ABSENT to their no-credential path. Behavior change with migration notes in each provider changelog: client-secret vars beside another credential source no longer win silently; startup fails with the ambiguity error naming KEYCARD_APPLICATION_CREDENTIAL_TYPE as the remedy. KEYCARD_ZONE_URL is canonical; KEYCARD_ZONE_ID and KEYCARD_BASE_URL keep working with a DeprecationWarning. Provider floors rise to keycardai-oauth 0.29.0; oauth releases first and the providers follow via dispatched bumps.
 
 ## 0.28.0-keycardai-oauth (2026-09-05)
 
@@ -698,7 +705,7 @@ an explicit port with a query string, and the verifier path that reaches it.
 
 
 - feat(keycardai-oauth): expose the caller identity claims on the verified token
-- AccessToken gains sub, sub_profile, and keycard_app_id, populated by the verifier from the verified claims, and keycardai-starlette's KeycardUser carries them through to the auth context. sub_profile and keycard_app_id are Keycard claims, None on tokens from other issuers, so the fields are optional and non-Keycard tokens still verify. Starlette's keycardai-oauth floor rises to 0.27.0 since KeycardUser reads the new fields; the starlette release follows the oauth release. mcp bridges a plain dict and a2a propagates KeycardUser, so neither needed changes.
+- AccessToken gains sub, sub_profile, and keycard_app_id, populated by the verifier from the verified claims, and keycardai-starlette's KeycardUser carries them through to the auth context. Implements the field set from keycard-sdk-spec specs/server-bearer-auth/bearer-token-verification-middleware.md (unit row 4), with ruby-sdk #24 as the conforming reference. sub_profile and keycard_app_id are Keycard claims, None on tokens from other issuers, so the fields are optional and non-Keycard tokens still verify. Starlette's keycardai-oauth floor rises to 0.27.0 since KeycardUser reads the new fields; the starlette release follows the oauth release. mcp bridges a plain dict and a2a propagates KeycardUser, so neither needed changes.
 
 ## 0.26.0-keycardai-oauth (2026-09-02)
 
@@ -739,8 +746,8 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 ## 0.23.0-keycardai-oauth (2026-08-24)
 
 
-- feat(keycardai-oauth): stateless web-app authorization-code flow (#233)
-- * feat(keycardai-oauth): add stateless web-app authorization-code flow
+- feat(keycardai-oauth): stateless web-app authorization-code flow (spec #46) (#233)
+- * feat(keycardai-oauth): add stateless web-app authorization-code flow (spec #46)
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
 - * fix(keycardai-oauth): harden stateless web authorization flow
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
@@ -763,6 +770,7 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 - * feat(keycardai-oauth): add OIDC UserInfo and typed discovery endpoints
 - Types userinfo_endpoint and end_session_endpoint on AuthorizationServerMetadata
 and adds Client.userinfo()/AsyncClient.userinfo() per OIDC Core 1.0 Section 5.3.
+- Implements keycardai/keycard-sdk-spec#45.
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
 - * fix(keycardai-oauth): carry challenge error code on InvalidTokenError
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
@@ -826,7 +834,7 @@ credentials (KEP 108) are resolved by it.
 discovery and read logic as a source, with unchanged signature,
 EKS-only env discovery, and unchanged error types, which are now
 subclasses of the new WorkloadIdentity{Configuration,Runtime}Error.
-- ECO-110.
+- Implements the workload-identity spec (keycard-sdk-spec#39). ECO-110.
 - * refactor(keycardai-oauth): rename IdentityTokenSource from SubjectTokenSource
 - The source returns the platform-issued OIDC identity token, which the
 credential attaches as the client assertion. Naming it a subject token
@@ -993,17 +1001,17 @@ error model and the TS typed JWKS errors.
 - fix(keycardai-oauth): evict oldest JWKS key on overflow instead of clearing the cache (#145)
 - The key cache cleared all entries when it hit max_size (10), so a verifier
 serving more than 10 kids would thrash. It now evicts the single oldest entry
-and the bound is raised to 256. This addresses bounded, partial
-key-cache eviction (ECO-35; exact order is
-unspecified).
+and the bound is raised to 256. Closes the remaining mechanical ECO-35 row on
+key-cache eviction (bounded plus partial eviction; exact order is
+implementation-defined per the spec).
 - Co-authored-by: GitHub Action <action@github.com>
 
 ## 0.15.0-keycardai-oauth (2026-06-09)
 
 
-- feat(keycardai-oauth): update JWKS caching (discovery TTL, fetch timeout, inflight de-dup) (#143)
-- Updates TokenVerifier JWKS caching and key resolution (ECO-35):
-- discovery_ttl knob (default 1h): the discovered jwks_uri is cached with a
+- feat(keycardai-oauth): converge JWKS caching to spec (discovery TTL, fetch timeout, inflight de-dup) (#143)
+- Converges TokenVerifier JWKS caching to specs/jwt-jwks/jwks-caching.md (ECO-35):
+- - discovery_ttl knob (default 1h): the discovered jwks_uri is cached with a
   TTL and re-discovered after expiry, not for the verifier lifetime.
 - fetch_timeout knob (default 10s): bounds discovery and JWKS fetches;
   get_jwks_key gained an optional timeout argument.
@@ -1011,7 +1019,8 @@ unspecified).
   (zone, kid) share one discovery and one JWKS fetch.
 - key_ttl: per-key TTL knob renamed to the canonical key_ttl; cache_ttl
   kept as a deprecated keyword alias.
-- Key-cache eviction policy and error taxonomy are left for an ECO-35 follow-up.
+- Key-cache eviction policy and error taxonomy (the remaining ECO-35 rows)
+need a canonical decision and are left for a follow-up.
 - Co-authored-by: GitHub Action <action@github.com>
 
 ## 0.14.0-keycardai-oauth (2026-06-02)

@@ -18,7 +18,7 @@
 
 
 - feat(keycardai-starlette): token introspection in the bearer middleware (#543)
-- Adds the opt-in introspect option and application credential to the keycardai-starlette bearer middleware (ID-882).
+- Adds the opt-in introspect option and application credential to the keycardai-starlette bearer middleware per bearer-token-verification-middleware spec-version 8 (spec#101, ID-882).
 
 ## 0.17.3-keycardai-starlette (2026-11-26)
 
@@ -136,7 +136,7 @@ Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
 - The authorization-server metadata proxy returned the upstream document with
 resource=<origin> appended to authorization_endpoint, a shim for MCP clients
 on the 2025-03-26 authorization spec. The proxy now returns the upstream
-document unmodified.
+document unmodified, per keycard-sdk-spec oauth-metadata-endpoints spec-version 2.
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
 - * fix(keycardai-starlette): raise keycardai-mcp's starlette floor to 0.14.2
 - keycardai-mcp re-exports the starlette metadata handlers and its tests now
