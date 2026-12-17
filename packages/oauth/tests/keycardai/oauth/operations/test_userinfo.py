@@ -87,7 +87,7 @@ class TestUserInfoEndpointResolution:
 
 
 class TestUserInfoResponseParsing:
-    """Response parsing per the spec's unit test table."""
+    """Response parsing preserves UserInfo claims."""
 
     def test_claims_are_returned_unfiltered(self):
         result = parse_userinfo_http_response(

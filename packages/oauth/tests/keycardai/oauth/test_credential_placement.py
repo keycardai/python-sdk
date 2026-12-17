@@ -1,9 +1,4 @@
-"""Credential Placement: token_presentation and its helpers.
-
-Test names start with the row of the Unit Tests table in keycard-sdk-spec
-``specs/oauth-client/credential-placement.md``. Header names in each
-expectation are lower case, because they compare without regard to case.
-"""
+"""Credential placement uses case-insensitive header names."""
 
 import pytest
 
@@ -58,44 +53,44 @@ def place(response, allow_header=default_allow_header):
     [
         pytest.param(
             token("Bearer", "t"), default_allow_header,
-            {"authorization": "Bearer t"}, {}, {}, id="row-1-bearer",
+            {"authorization": "Bearer t"}, {}, {}, id="bearer",
         ),
         pytest.param(
             token(None, "t"), default_allow_header,
-            {"authorization": "Bearer t"}, {}, {}, id="row-2-no-token-type",
+            {"authorization": "Bearer t"}, {}, {}, id="no-token-type",
         ),
         pytest.param(
             token("", "t"), default_allow_header,
-            {"authorization": "Bearer t"}, {}, {}, id="row-3-empty-token-type",
+            {"authorization": "Bearer t"}, {}, {}, id="empty-token-type",
         ),
         pytest.param(
             token("bearer", "t", method={"in": "header", "name": "X-API-Key"}),
             default_allow_header,
-            {"authorization": "Bearer t"}, {}, {}, id="row-4-bearer-ignores-method",
+            {"authorization": "Bearer t"}, {}, {}, id="bearer-ignores-method",
         ),
         pytest.param(
             token("Basic", "pw", user_id="svc"), default_allow_header,
-            {"authorization": basic_auth("svc", "pw")}, {}, {}, id="row-5-basic",
+            {"authorization": basic_auth("svc", "pw")}, {}, {}, id="basic",
         ),
         pytest.param(
             api_key({"in": "header", "name": "X-API-Key"}), default_allow_header,
-            {"x-api-key": "k"}, {}, {}, id="row-6-header",
+            {"x-api-key": "k"}, {}, {}, id="header",
         ),
         pytest.param(
             api_key({"in": "header", "name": "authorization"}), default_allow_header,
-            {"authorization": "k"}, {}, {}, id="row-7-authorization-header",
+            {"authorization": "k"}, {}, {}, id="authorization-header",
         ),
         pytest.param(
             api_key({"in": "query", "name": "api_key"}), default_allow_header,
-            {}, {"api_key": "k"}, {}, id="row-8-query",
+            {}, {"api_key": "k"}, {}, id="query",
         ),
         pytest.param(
             api_key({"in": "cookie", "name": "X-API-KEY"}), default_allow_header,
-            {}, {}, {"X-API-KEY": "k"}, id="row-9-cookie",
+            {}, {}, {"X-API-KEY": "k"}, id="cookie",
         ),
         pytest.param(
             api_key({"in": "scheme", "name": "Sentry-Bearer"}), default_allow_header,
-            {"authorization": "Sentry-Bearer k"}, {}, {}, id="row-10-scheme",
+            {"authorization": "Sentry-Bearer k"}, {}, {}, id="scheme",
         ),
         pytest.param(
             api_key(
@@ -104,18 +99,18 @@ def place(response, allow_header=default_allow_header):
             ),
             default_allow_header,
             {"authorization": "Token token=u+abc123"}, {}, {},
-            id="row-11-scheme-parameter-unquoted",
+            id="scheme-parameter-unquoted",
         ),
         pytest.param(
             token("keycard-api-key", method={"in": "header", "name": "X-API-Key"}),
             default_allow_header,
-            {"x-api-key": "k"}, {}, {}, id="row-12-type-ignores-case",
+            {"x-api-key": "k"}, {}, {}, id="type-ignores-case",
         ),
         pytest.param(
             password(PLAID_METHOD, "plaid-client-id", "plaid-secret"),
             default_allow_header,
             {"plaid-client-id": "plaid-client-id", "plaid-secret": "plaid-secret"},
-            {}, {}, id="row-13-password-headers",
+            {}, {}, id="password-headers",
         ),
         pytest.param(
             password(
@@ -126,7 +121,7 @@ def place(response, allow_header=default_allow_header):
             ),
             default_allow_header,
             {"authorization": SECRET}, {"client_id": "user-id"}, {},
-            id="row-14-password-query-and-header",
+            id="password-query-and-header",
         ),
         pytest.param(
             password(
@@ -137,15 +132,15 @@ def place(response, allow_header=default_allow_header):
             ),
             default_allow_header,
             {}, {"client_id": "user-id", "secret": SECRET}, {},
-            id="row-14a-password-both-query",
+            id="password-both-query",
         ),
         pytest.param(
             api_key({"in": "header", "name": "Mcp-Session-Id"}), default_allow_header,
-            {"mcp-session-id": "k"}, {}, {}, id="row-15-other-header-allowed",
+            {"mcp-session-id": "k"}, {}, {}, id="other-header-allowed",
         ),
         pytest.param(
             api_key({"in": "header", "name": "Host"}), allow_all,
-            {"host": "k"}, {}, {}, id="row-16-allow-header-lifts-default",
+            {"host": "k"}, {}, {}, id="allow-header-lifts-default",
         ),
         pytest.param(
             api_key(
@@ -153,11 +148,11 @@ def place(response, allow_header=default_allow_header):
             ),
             default_allow_header,
             {}, {}, {"k": "!#$%&'()*+-./09:<=>?@AZ[]^_`az{|}~"},
-            id="row-17-every-cookie-octet",
+            id="every-cookie-octet",
         ),
     ],
 )
-def test_rows_1_to_17_placement(response, allow_header, headers, query, cookies):
+def test_placement(response, allow_header, headers, query, cookies):
     assert place(response, allow_header) == (headers, query, cookies)
 
 
@@ -353,7 +348,7 @@ def refusal(row, response, reason, allow_header=default_allow_header):
         ),
     ],
 )
-def test_rows_18_to_47_refusals(response, allow_header, reason):
+def test_refusals(response, allow_header, reason):
     assert_refused(response, allow_header, reason, response.token_type)
 
 
@@ -453,7 +448,7 @@ def test_none_token_is_refused_not_a_crash():
         ("https://a.example/x", "https://a.example:8443/x", False),
     ],
 )
-def test_row_48_default_allow_redirect(from_url, to_url, allowed):
+def test_default_allow_redirect(from_url, to_url, allowed):
     assert default_allow_redirect(from_url, to_url) is allowed
 
 
@@ -468,7 +463,7 @@ def test_default_allow_redirect_refuses(from_url, to_url):
     assert default_allow_redirect(from_url, to_url) is False
 
 
-def test_row_49_printed_forms_leave_out_secrets():
+def test_printed_forms_leave_out_secrets():
     response = password(PLAID_METHOD, "plaid-client-id", "plaid-secret")
     presentation = token_presentation(response)
     for printed in (repr(response), str(response), repr(presentation), str(presentation)):

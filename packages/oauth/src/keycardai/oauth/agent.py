@@ -10,7 +10,6 @@ The agent speaks Connect, addressed by URL path. Its generated stubs are not
 published, so the unary JSON encoding is spoken directly over httpx; the
 procedure path is the wire contract.
 
-Spec: keycard-sdk-spec, specs/delegated-access/local-agent-token-source.md.
 """
 
 from __future__ import annotations
@@ -203,7 +202,7 @@ class _Socket:
 
 
 def _resolve_socket(socket: str | None, env: Mapping[str, str]) -> _Socket:
-    """Choose the agent socket by the spec's three ordered rules.
+    """Choose the agent socket using the configured path, environment, then platform defaults.
 
     Transcribes the Keycard CLI's Unix ``Config.AgentSocketPath``, the
     canonical source for the daemon's socket, except that only the
@@ -534,8 +533,7 @@ def _parse_rfc3339(value: object) -> tuple[int, int]:
 class ResourceTransport(httpx.Auth):
     """Attaches a resource token to each request an ``httpx.AsyncClient`` sends.
 
-    The spec's resource transport, named as every Keycard SDK names it,
-    though in httpx terms it is an ``httpx.Auth``, passed as ``auth=``, not an
+    In httpx terms it is an ``httpx.Auth``, passed as ``auth=``, not an
     ``httpx`` transport. It binds one source to one resource and
     its scopes and never derives a resource from the request URL; a client
     calling several resources uses one instance per resource.

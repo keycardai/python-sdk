@@ -1,14 +1,4 @@
-"""Integration tests for the local Keycard agent token source, against a fake agent.
-
-Each test is named for its row in the Integration Tests table of the spec
-(keycard-sdk-spec, specs/delegated-access/local-agent-token-source.md). The
-spec runs those rows against a live ``keycard agent`` daemon; here a fake
-agent on a real Unix socket stands in for it, so each test covers the part of
-its row the SDK can observe: what reaches the agent, and what the caller gets
-back. Token signatures, prompts and the agent's cache are the agent's and the
-authorization server's to test. The resource server is served on a Unix
-socket too, so nothing here touches the network.
-"""
+"""A fake agent and resource server on real Unix sockets exercise SDK behavior without external network access."""
 
 import os
 import sys
@@ -112,7 +102,7 @@ def _source(daemon, **kwargs) -> AgentTokenSource:
 
 
 @pytest.mark.asyncio
-async def test_row_1_mint_with_no_application_credential(daemon):
+async def test_mint_with_no_application_credential(daemon):
     token = await _source(daemon).resource_token(RESOURCE, ["read"])
 
     assert token.access_token == f"token-for:{RESOURCE}"
@@ -125,7 +115,7 @@ async def test_row_1_mint_with_no_application_credential(daemon):
 
 
 @pytest.mark.asyncio
-async def test_row_2_request_through_resource_transport(daemon, resource_server):
+async def test_request_through_resource_transport(daemon, resource_server):
     auth = ResourceTransport(_source(daemon), RESOURCE, ["read"])
     async with resource_server.client(auth) as client:
         response = await client.get("/items")
@@ -135,7 +125,7 @@ async def test_row_2_request_through_resource_transport(daemon, resource_server)
 
 
 @pytest.mark.asyncio
-async def test_row_3_every_call_reaches_the_agent(daemon, resource_server):
+async def test_every_call_reaches_the_agent(daemon, resource_server):
     source = _source(daemon)
     await source.resource_token(RESOURCE, ["read"])
     await source.resource_token(RESOURCE, ["read"])
@@ -148,7 +138,7 @@ async def test_row_3_every_call_reaches_the_agent(daemon, resource_server):
 
 
 @pytest.mark.asyncio
-async def test_row_4_declined_new_scope(daemon):
+async def test_declined_new_scope(daemon):
     with pytest.raises(AgentError) as exc_info:
         await _source(daemon).resource_token(RESOURCE, ["read", "write"])
 
@@ -156,7 +146,7 @@ async def test_row_4_declined_new_scope(daemon):
 
 
 @pytest.mark.asyncio
-async def test_row_5_unknown_app_id(daemon):
+async def test_unknown_app_id(daemon):
     with pytest.raises(AgentError) as exc_info:
         await _source(daemon, app_id="no-such-app").resource_token(RESOURCE)
 
@@ -165,7 +155,7 @@ async def test_row_5_unknown_app_id(daemon):
 
 
 @pytest.mark.asyncio
-async def test_row_6_declared_app_id_reaches_the_agent(daemon):
+async def test_declared_app_id_reaches_the_agent(daemon):
     token = await _source(daemon, app_id="incident-digest").resource_token(RESOURCE)
 
     assert daemon.calls[0].body["appId"] == "incident-digest"
@@ -191,7 +181,7 @@ unix_only = pytest.mark.skipif(
 
 @unix_only
 @pytest.mark.asyncio
-async def test_row_7_default_socket_reaches_the_daemon(short_tmp, agent_server, monkeypatch):
+async def test_default_socket_reaches_the_daemon(short_tmp, agent_server, monkeypatch):
     # The path `keycard agent start` binds under this HOME with no XDG
     # variables set; the fixture creates its directories, as the CLI does.
     default = os.path.join(short_tmp, ".local", "state", "keycard", "run", "agent.sock")
@@ -207,7 +197,7 @@ async def test_row_7_default_socket_reaches_the_daemon(short_tmp, agent_server, 
 
 @unix_only
 @pytest.mark.asyncio
-async def test_row_8_default_socket_with_the_daemon_stopped(short_tmp, monkeypatch):
+async def test_default_socket_with_the_daemon_stopped(short_tmp, monkeypatch):
     _isolate_environment(monkeypatch, short_tmp)
 
     with pytest.raises(NetworkError) as exc_info:

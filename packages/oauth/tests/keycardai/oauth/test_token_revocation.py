@@ -1,9 +1,4 @@
-"""Token revocation (RFC 7009) on AsyncClient.
-
-Test names start with the row of the unit test table in the Keycard SDK spec
-(specs/oauth-client/token-revocation.md). The tests run against a fake
-transport.
-"""
+"""Token revocation (RFC 7009) on AsyncClient with a fake transport."""
 
 import base64
 import json
@@ -135,7 +130,7 @@ def basic(client_id: str, client_secret: str) -> str:
     return BasicAuth(client_id, client_secret).apply_headers()["Authorization"]
 
 
-async def test_row_1_public_client_revokes_refresh_token_at_discovered_endpoint():
+async def test_public_client_revokes_refresh_token_at_discovered_endpoint():
     discovery_body = {
         "issuer": ISSUER,
         "token_endpoint": TOKEN_ENDPOINT,
@@ -159,7 +154,7 @@ async def test_row_1_public_client_revokes_refresh_token_at_discovered_endpoint(
     }
 
 
-async def test_row_2_client_secret_uses_basic_without_body_client_id():
+async def test_client_secret_uses_basic_without_body_client_id():
     transport = FakeTransport(respond(200))
 
     await make_client(transport).revoke_token(
@@ -171,7 +166,7 @@ async def test_row_2_client_secret_uses_basic_without_body_client_id():
     assert form(revoke) == {"token": ["rt"], "token_type_hint": ["refresh_token"]}
 
 
-async def test_row_2_client_secret_credential_uses_basic_without_body_client_id():
+async def test_client_secret_credential_uses_basic_without_body_client_id():
     transport = FakeTransport(respond(200))
 
     await make_client(transport).revoke_token(
@@ -183,7 +178,7 @@ async def test_row_2_client_secret_credential_uses_basic_without_body_client_id(
     assert form(revoke) == {"token": ["rt"], "token_type_hint": ["refresh_token"]}
 
 
-async def test_row_2_client_auth_strategy_authenticates_when_no_inputs():
+async def test_client_auth_strategy_authenticates_when_no_inputs():
     transport = FakeTransport(respond(200))
     client = make_client(transport, auth=BasicAuth("app", "s3cret"))
 
@@ -194,7 +189,7 @@ async def test_row_2_client_auth_strategy_authenticates_when_no_inputs():
     assert form(revoke) == {"token": ["rt"], "token_type_hint": ["refresh_token"]}
 
 
-async def test_row_3_credential_fields_and_headers_with_issuer_audience():
+async def test_credential_fields_and_headers_with_issuer_audience():
     credential = FakeCredential()
     transport = FakeTransport(respond(200))
 
@@ -213,7 +208,7 @@ async def test_row_3_credential_fields_and_headers_with_issuer_audience():
     }
 
 
-async def test_row_3_web_identity_assertion_audience_is_the_issuer(tmp_path):
+async def test_web_identity_assertion_audience_is_the_issuer(tmp_path):
     credential = WebIdentity(
         server_name="revoke", storage_dir=str(tmp_path), client_id="registered-client"
     )
@@ -232,7 +227,7 @@ async def test_row_3_web_identity_assertion_audience_is_the_issuer(tmp_path):
     assert "client_id" not in body
 
 
-async def test_row_3_workload_identity_sends_its_token_unchanged():
+async def test_workload_identity_sends_its_token_unchanged():
     credential = WorkloadIdentity(
         lambda: "platform-token", client_id="app-credential-id"
     )
@@ -258,7 +253,7 @@ async def test_row_3_workload_identity_sends_its_token_unchanged():
         (TokenTypeHint.ACCESS_TOKEN, "access_token"),
     ],
 )
-async def test_row_4_explicit_hint_is_sent_unchanged(hint, sent):
+async def test_explicit_hint_is_sent_unchanged(hint, sent):
     transport = FakeTransport(respond(200))
 
     await make_client(transport).revoke_token(
@@ -276,7 +271,7 @@ async def test_row_4_explicit_hint_is_sent_unchanged(hint, sent):
         pytest.param(respond(200, {"ignored": True}), id="json-body"),
     ],
 )
-async def test_row_5_http_200_succeeds_without_parsing_the_body(response):
+async def test_http_200_succeeds_without_parsing_the_body(response):
     transport = FakeTransport(response)
 
     result = await make_client(transport).revoke_token(
@@ -287,7 +282,7 @@ async def test_row_5_http_200_succeeds_without_parsing_the_body(response):
     assert len(transport.requests) == 1
 
 
-async def test_row_5a_http_204_is_an_http_error():
+async def test_http_204_is_an_http_error():
     transport = FakeTransport(respond(204))
     with pytest.raises(OAuthHttpError) as exc:
         await make_client(transport).revoke_token(
@@ -297,7 +292,7 @@ async def test_row_5a_http_204_is_an_http_error():
     assert len(transport.requests) == 1
 
 
-async def test_row_6a_http_issuer_is_rejected_before_discovery():
+async def test_http_issuer_is_rejected_before_discovery():
     transport = FakeTransport()
     client = AsyncClient("http://zone.example.com", transport=transport)
     with pytest.raises(ConfigError, match="issuer.*HTTPS"):
@@ -306,7 +301,7 @@ async def test_row_6a_http_issuer_is_rejected_before_discovery():
 
 
 @pytest.mark.parametrize("supplied", [True, False])
-async def test_row_6b_http_endpoint_is_rejected_before_post(supplied):
+async def test_http_endpoint_is_rejected_before_post(supplied):
     doc = {"issuer": ISSUER, "revocation_endpoint": "http://zone.example.com/revoke"}
     transport = FakeTransport(respond(200, doc))
     metadata = AuthorizationServerMetadata(**doc) if supplied else None
@@ -318,7 +313,7 @@ async def test_row_6b_http_endpoint_is_rejected_before_post(supplied):
 
 
 @pytest.mark.parametrize("issuer", ["http://localhost", "http://127.0.0.1"])
-async def test_row_6c_loopback_http_revocation(issuer):
+async def test_loopback_http_revocation(issuer):
     endpoint = f"{issuer}/revoke"
     transport = FakeTransport(
         respond(200, {"issuer": issuer, "revocation_endpoint": endpoint}),
@@ -332,7 +327,7 @@ async def test_row_6c_loopback_http_revocation(issuer):
     ]
 
 
-async def test_row_6_missing_endpoint_in_metadata_is_config_error_without_request():
+async def test_missing_endpoint_in_metadata_is_config_error_without_request():
     transport = FakeTransport()
 
     with pytest.raises(ConfigError, match="revocation_endpoint"):
@@ -343,7 +338,7 @@ async def test_row_6_missing_endpoint_in_metadata_is_config_error_without_reques
     assert transport.requests == []
 
 
-async def test_row_6_missing_endpoint_in_discovery_is_config_error_without_fallback():
+async def test_missing_endpoint_in_discovery_is_config_error_without_fallback():
     transport = FakeTransport(
         respond(200, {"issuer": ISSUER, "token_endpoint": TOKEN_ENDPOINT})
     )
@@ -354,7 +349,7 @@ async def test_row_6_missing_endpoint_in_discovery_is_config_error_without_fallb
     assert [r.url for r in transport.requests] == [DISCOVERY_URL]
 
 
-def test_row_6_revocation_endpoint_override_is_not_supported():
+def test_revocation_endpoint_override_is_not_supported():
     with pytest.raises(TypeError, match="revoke"):
         Endpoints(revoke=REVOCATION_ENDPOINT)
 
@@ -371,7 +366,7 @@ ERROR_CASES = [
 
 
 @pytest.mark.parametrize(("status", "code", "retryable"), ERROR_CASES)
-async def test_row_7_oauth_error_is_typed_and_keeps_code_and_description(
+async def test_oauth_error_is_typed_and_keeps_code_and_description(
     status, code, retryable
 ):
     transport = FakeTransport(
@@ -389,7 +384,7 @@ async def test_row_7_oauth_error_is_typed_and_keeps_code_and_description(
     assert exc.value.retryable is retryable
 
 
-async def test_row_8_transport_failure_is_retryable_without_hidden_retry():
+async def test_transport_failure_is_retryable_without_hidden_retry():
     transport = FakeTransport(NetworkError(cause=httpx.ConnectError("refused")))
 
     with pytest.raises(NetworkError) as exc:
@@ -402,7 +397,7 @@ async def test_row_8_transport_failure_is_retryable_without_hidden_retry():
 
 
 @pytest.mark.parametrize("status", [500, 502, 503])
-async def test_row_8_5xx_is_retryable_without_hidden_retry(status):
+async def test_5xx_is_retryable_without_hidden_retry(status):
     transport = FakeTransport(respond(status, b"<html>down</html>"), respond(200))
 
     with pytest.raises(OAuthHttpError) as exc:
@@ -428,7 +423,7 @@ async def test_row_8_5xx_is_retryable_without_hidden_retry(status):
         pytest.param({}, id="no-client-authentication"),
     ],
 )
-async def test_row_9_invalid_client_authentication_fails_before_request(kwargs):
+async def test_invalid_client_authentication_fails_before_request(kwargs):
     transport = FakeTransport()
 
     with pytest.raises(ConfigError):
@@ -437,7 +432,7 @@ async def test_row_9_invalid_client_authentication_fails_before_request(kwargs):
     assert transport.requests == []
 
 
-async def test_row_9_auth_strategy_without_issuer_credentials_fails_before_request():
+async def test_auth_strategy_without_issuer_credentials_fails_before_request():
     transport = FakeTransport()
     auth = MultiZoneBasicAuth({"https://other.example.com": ("app", "s3cret")})
 
@@ -447,7 +442,7 @@ async def test_row_9_auth_strategy_without_issuer_credentials_fails_before_reque
     assert transport.requests == []
 
 
-async def test_row_10_pre_discovered_metadata_avoids_discovery():
+async def test_pre_discovered_metadata_avoids_discovery():
     transport = FakeTransport(respond(200))
 
     await discovering_client(transport).revoke_token(
@@ -457,7 +452,7 @@ async def test_row_10_pre_discovered_metadata_avoids_discovery():
     assert [r.url for r in transport.requests] == [REVOCATION_ENDPOINT]
 
 
-async def test_row_10_metadata_for_another_issuer_is_config_error():
+async def test_metadata_for_another_issuer_is_config_error():
     transport = FakeTransport()
     other = AuthorizationServerMetadata(
         issuer="https://other.example.com",
@@ -473,7 +468,7 @@ async def test_row_10_metadata_for_another_issuer_is_config_error():
     assert transport.requests == []
 
 
-async def test_row_11_empty_token_is_config_error_without_request():
+async def test_empty_token_is_config_error_without_request():
     transport = FakeTransport()
 
     with pytest.raises(ConfigError, match="token"):
@@ -485,7 +480,7 @@ async def test_row_11_empty_token_is_config_error_without_request():
 
 
 @pytest.mark.parametrize("code", ["invalid_grant", "unsupported_token_type"])
-async def test_row_12_retryability_follows_the_base_table(code):
+async def test_non_permanent_oauth_errors_are_retryable(code):
     transport = FakeTransport(respond(400, {"error": code}))
 
     with pytest.raises(TokenRevocationError) as exc:
@@ -498,18 +493,19 @@ async def test_row_12_retryability_follows_the_base_table(code):
 
 
 @pytest.mark.parametrize(
-    ("row", "token", "hint"),
+    ("token", "hint"),
     [
-        pytest.param(13, "exchanged-access-token-with-act", "access_token", id="13"),
-        pytest.param(14, "access-token-without-sid", "access_token", id="14"),
-        pytest.param(15, "jwt-from-another-issuer", "refresh_token", id="15"),
+        pytest.param("exchanged-access-token-with-act", "access_token"),
+        pytest.param("access-token-without-sid", "access_token"),
+        pytest.param("jwt-from-another-issuer", "refresh_token"),
     ],
 )
-async def test_row_13_14_15_unsupported_token_type_is_typed(row, token, hint):
+async def test_unsupported_token_type_is_typed(token, hint):
+    description = "Cannot revoke this token"
     transport = FakeTransport(
         respond(
             400,
-            {"error": "unsupported_token_type", "error_description": f"row {row}"},
+            {"error": "unsupported_token_type", "error_description": description},
         )
     )
 
@@ -519,6 +515,6 @@ async def test_row_13_14_15_unsupported_token_type_is_typed(row, token, hint):
         )
 
     assert exc.value.error == "unsupported_token_type"
-    assert exc.value.error_description == f"row {row}"
+    assert exc.value.error_description == description
     assert exc.value.status_code == 400
     assert form(transport.requests[0])["token"] == [token]

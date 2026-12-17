@@ -113,13 +113,13 @@ def patch_refresh(monkeypatch: pytest.MonkeyPatch, fake: FakeRefresh) -> None:
 @pytest.mark.parametrize(
     ("url", "stored_issuer", "allowed"),
     [
-        pytest.param("http://zone.example.com", False, False, id="row-12a-token-endpoint"),
-        pytest.param("http://[::1]:3000", False, True, id="row-12b-token-endpoint"),
-        pytest.param("http://zone.example.com", True, False, id="row-12-stored-issuer"),
-        pytest.param("http://127.0.0.1", True, True, id="row-12b-stored-issuer"),
+        pytest.param("http://zone.example.com", False, False, id="token-endpoint"),
+        pytest.param("http://[::1]:3000", False, True, id="token-endpoint"),
+        pytest.param("http://zone.example.com", True, False, id="stored-issuer"),
+        pytest.param("http://127.0.0.1", True, True, id="stored-issuer"),
     ],
 )
-async def test_rows_12_and_12a_and_12b_refresh_urls(
+async def test_refresh_urls(
     monkeypatch, url, stored_issuer, allowed
 ):
     strategy, _ = make_strategy()

@@ -220,7 +220,7 @@ async def test_error_dict_carries_retryable_from_the_exception(error, expected):
 
 
 @pytest.mark.asyncio
-async def test_row_5a_error_dict_carries_the_reason():
+async def test_error_dict_carries_the_reason():
     recorded = await _capture_failure(
         OAuthProtocolError(error="access_denied", reason="policy_denied")
     )

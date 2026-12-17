@@ -1,4 +1,4 @@
-"""Token endpoint retryability from base.md and token-exchange.md rows 14 and 22."""
+"""Token endpoint errors determine retryability."""
 
 import json
 
@@ -32,7 +32,7 @@ TOKEN_RESPONSE_PARSERS = [
 @pytest.mark.parametrize("parse", TOKEN_RESPONSE_PARSERS)
 @pytest.mark.parametrize("code", sorted(PERMANENT_ERROR_CODES))
 @pytest.mark.parametrize("status", [429, 503])
-def test_row_22_transient_http_status_takes_precedence_over_permanent_code(
+def test_transient_http_status_takes_precedence_over_permanent_code(
     parse, code, status
 ):
     response = HttpResponse(
@@ -48,7 +48,7 @@ def test_row_22_transient_http_status_takes_precedence_over_permanent_code(
 
 
 @pytest.mark.parametrize("parse", TOKEN_RESPONSE_PARSERS)
-def test_row_14_permanent_code_on_400_is_not_retryable(parse):
+def test_permanent_code_on_400_is_not_retryable(parse):
     response = HttpResponse(status=400, headers={}, body=b'{"error":"access_denied"}')
 
     with pytest.raises(OAuthProtocolError) as exc:
@@ -59,7 +59,7 @@ def test_row_14_permanent_code_on_400_is_not_retryable(parse):
 
 
 @pytest.mark.parametrize("status", [429, 503])
-def test_row_22_transient_http_status_takes_precedence_over_invalid_grant(status):
+def test_transient_http_status_takes_precedence_over_invalid_grant(status):
     response = HttpResponse(status=status, headers={}, body=b'{"error":"invalid_grant"}')
 
     with pytest.raises(RefreshGrantError) as exc:
@@ -71,7 +71,7 @@ def test_row_22_transient_http_status_takes_precedence_over_invalid_grant(status
 
 @pytest.mark.parametrize("parse", TOKEN_RESPONSE_PARSERS)
 @pytest.mark.parametrize("body", [b"not json", b"{}"], ids=["invalid-json", "no-token"])
-def test_row_16_malformed_2xx_token_response_keeps_status_and_is_retryable(parse, body):
+def test_malformed_2xx_token_response_keeps_status_and_is_retryable(parse, body):
     response = HttpResponse(status=200, headers={}, body=body)
 
     with pytest.raises(OAuthProtocolError) as exc:

@@ -1,11 +1,4 @@
-"""WorkloadIdentity needs client_id before an interactive grant.
-
-Covers Workload Identity spec-version 4 (unit rows 4d and 4e), row 34 of
-Authorization Code with PKCE (spec-version 8) and row 34 of the Device
-Authorization Grant (spec-version 5). Every interactive entry point raises
-ConfigError before any request: no discovery, no resource metadata fetch, no
-browser, no callback listener, and the credential's source is not called.
-"""
+"""Interactive grants require a client ID with WorkloadIdentity."""
 
 import json
 import re
@@ -174,7 +167,7 @@ ENTRY_POINTS: dict[str, Entry] = {
 
 @pytest.mark.parametrize("entry", ENTRY_POINTS.values(), ids=ENTRY_POINTS.keys())
 async def test_interactive_grant_without_client_id_sends_nothing(monkeypatch, entry):
-    """Rows 4d and 34: ConfigError before any request; the source is not called."""
+    """ConfigError before any request; the source is not called."""
     harness = Harness(monkeypatch)
     source = RecordingSource()
 
@@ -205,7 +198,7 @@ async def test_interactive_grant_without_client_id_sends_nothing(monkeypatch, en
     ],
 )
 async def test_interactive_grant_with_client_id_sends_it(monkeypatch, entry):
-    """Row 4d: with client_id set, the check passes and the grant sends it."""
+    """With client_id set, the check passes and the grant sends it."""
     harness = Harness(monkeypatch)
     source = RecordingSource()
 
@@ -219,7 +212,7 @@ async def test_interactive_grant_with_client_id_sends_it(monkeypatch, entry):
 
 
 async def test_token_exchange_without_client_id_is_not_checked():
-    """Row 4e: token exchange carries the assertion and no client_id."""
+    """Token exchange carries the assertion and no client_id."""
     source = RecordingSource()
     credential = WorkloadIdentity(source)
 
@@ -234,7 +227,7 @@ async def test_token_exchange_without_client_id_is_not_checked():
 
 
 async def test_client_authentication_without_client_id_is_not_checked():
-    """Row 4e: client authentication itself does not check, so the
+    """Client authentication itself does not check, so the
     client_credentials grant still runs without client_id."""
     credential = WorkloadIdentity(RecordingSource())
 

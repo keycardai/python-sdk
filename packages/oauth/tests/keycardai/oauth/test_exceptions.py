@@ -241,7 +241,7 @@ class TestRetryable:
     @pytest.mark.parametrize(
         "error_cls", [OAuthProtocolError, TokenExchangeError, AuthorizationDeniedError]
     )
-    def test_row_22_http_503_takes_precedence_over_access_denied(self, error_cls):
+    def test_http_503_takes_precedence_over_access_denied(self, error_cls):
         error = error_cls(error="access_denied", status_code=503)
 
         assert error.retryable is True

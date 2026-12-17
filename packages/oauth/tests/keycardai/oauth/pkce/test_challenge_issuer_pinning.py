@@ -1,11 +1,4 @@
-"""Challenge-resolved issuer pinning (Authorization Code with PKCE, spec-version 7).
-
-Covers unit rows 23 to 33: client authentication goes to an issuer resolved
-from a WWW-Authenticate challenge only when the caller lists it in
-``allowed_issuers``. Each challenge entry point is driven up to the point
-where it would contact the resolved issuer, which the patched
-``AsyncClient`` records and stops.
-"""
+"""Client authentication uses a challenge issuer only when explicitly allowed."""
 
 import httpx
 import pytest
@@ -133,7 +126,7 @@ async def test_rows_25_27_begin_checks_allowed_issuers(fetches):
 @pytest.mark.parametrize("entry_name", AUTH_ENTRIES)
 @pytest.mark.parametrize("auth", list(CLIENT_AUTH))
 @pytest.mark.parametrize("allowed", [ISSUER, ISSUER + "/"])
-async def test_row_26_allowed_issuer_proceeds(fetches, entry_name, auth, allowed):
+async def test_allowed_issuer_proceeds(fetches, entry_name, auth, allowed):
     with pytest.raises(ReachedIssuer) as reached:
         await entry(entry_name, fetches, allowed_issuers=[allowed], **CLIENT_AUTH[auth]())
     assert reached.value.issuer == ISSUER
@@ -141,27 +134,27 @@ async def test_row_26_allowed_issuer_proceeds(fetches, entry_name, auth, allowed
 
 
 @pytest.mark.parametrize("entry_name", ["authenticate", "complete"])
-async def test_row_27_public_client_without_allowed_issuers_proceeds(fetches, entry_name):
+async def test_public_client_without_allowed_issuers_proceeds(fetches, entry_name):
     with pytest.raises(ReachedIssuer) as reached:
         await entry(entry_name, fetches)
     assert reached.value.issuer == ISSUER
 
 
 @pytest.mark.parametrize("allowed", [None, []])
-async def test_row_33_public_refresh_without_allowed_issuers(fetches, allowed):
+async def test_public_refresh_without_allowed_issuers(fetches, allowed):
     with pytest.raises(ConfigError, match="refresh token"):
         await entry("refresh", fetches, allowed_issuers=allowed)
     assert fetches == []
 
 
-async def test_row_33_public_refresh_with_allowed_issuer_proceeds(fetches):
+async def test_public_refresh_with_allowed_issuer_proceeds(fetches):
     with pytest.raises(ReachedIssuer) as reached:
         await entry("refresh", fetches, allowed_issuers=[ISSUER])
     assert reached.value.issuer == ISSUER
     assert fetches == [RESOURCE_METADATA_URL]
 
 
-async def test_row_28_issuer_direct_client_auth_needs_no_allowed_issuers(fetches):
+async def test_issuer_direct_client_auth_needs_no_allowed_issuers(fetches):
     with pytest.raises(ReachedIssuer) as reached:
         await refresh_authorization(refresh_token="rt", issuer=ISSUER, client_id="app", client_secret="shh")
     assert reached.value.issuer == ISSUER

@@ -166,7 +166,7 @@ def assert_unavailable(response):
 
 
 @pytest.mark.parametrize("options", [{}, {"introspect": False}])
-def test_row_1_starlette_opt_in_only(app, bearer, options):
+def test_starlette_opt_in_only(app, bearer, options):
     wire = Wire()
     provider(wire, **options).install(app[0])
     response = TestClient(app[0]).get("/mcp", headers=bearer())
@@ -176,7 +176,7 @@ def test_row_1_starlette_opt_in_only(app, bearer, options):
 
 
 @pytest.mark.parametrize("mount", ["install", "get_routes"])
-def test_row_2_starlette_passes_credential(app, bearer, mount):
+def test_starlette_passes_credential(app, bearer, mount):
     wire = Wire(reply({"active": True, "client_id": "introspection-claim"}))
     auth = provider(wire, introspect=True, application_credential=CREDENTIAL)
     if mount == "install":
@@ -191,21 +191,21 @@ def test_row_2_starlette_passes_credential(app, bearer, mount):
     assert_post(wire, headers, "resource-server")
 
 
-def test_row_3_starlette_inactive(app, bearer):
+def test_starlette_inactive(app, bearer):
     wire = Wire(reply({"active": False}))
     provider(wire, introspect=True, application_credential=CREDENTIAL).install(app[0])
     assert_inactive(TestClient(app[0]).get("/mcp", headers=bearer()))
     assert app[1] == []
 
 
-def test_row_4_starlette_introspection_failure(app, bearer):
+def test_starlette_introspection_failure(app, bearer):
     wire = Wire(reply({"error": "invalid_client"}, 401))
     provider(wire, introspect=True, application_credential=CREDENTIAL).install(app[0])
     assert_unavailable(TestClient(app[0]).get("/mcp", headers=bearer()))
     assert app[1] == []
 
 
-def test_row_5_starlette_credential_requires_client_authentication():
+def test_starlette_credential_requires_client_authentication():
     with pytest.raises(ConfigError, match="does not provide client authentication"):
         provider(Wire(), introspect=True, application_credential=object())
 
@@ -223,7 +223,7 @@ def test_row_5_starlette_credential_requires_client_authentication():
         ),
     ],
 )
-def test_row_18_verified_issuer_and_resource_server_credential(
+def test_verified_issuer_and_resource_server_credential(
     app, bearer, issuer, credential, credential_id
 ):
     wire = Wire(reply({"active": True}))
@@ -237,7 +237,7 @@ def test_row_18_verified_issuer_and_resource_server_credential(
     assert_post(wire, headers, credential_id, issuer=issuer, timeout=2.0)
 
 
-def test_row_19_inactive_even_if_a_later_audience_matches(app, bearer):
+def test_inactive_even_if_a_later_audience_matches(app, bearer):
     wire = Wire(reply({"active": False}))
     client = backend(app, wire, introspect=True, credential=CREDENTIAL)
     headers = bearer(audience=["https://other.example.com/mcp", RESOURCE])
@@ -259,7 +259,7 @@ def test_row_19_inactive_even_if_a_later_audience_matches(app, bearer):
     ],
     ids=["transport", "http", "invalid-client", "server-error", "json", "active", "metadata"],
 )
-def test_row_20_fail_closed_without_challenge(app, bearer, failure, missing_endpoint):
+def test_fail_closed_without_challenge(app, bearer, failure, missing_endpoint):
     wire = Wire(failure, missing_endpoint=missing_endpoint)
     client = backend(app, wire, introspect=True, credential=CREDENTIAL)
     assert_unavailable(client.get("/mcp", headers=bearer()))
@@ -274,7 +274,7 @@ def test_row_20_fail_closed_without_challenge(app, bearer, failure, missing_endp
         ({"introspect": True}, "https://untrusted.example.com", 401),
     ],
 )
-def test_row_21_no_introspection_when_disabled_or_locally_invalid(
+def test_no_introspection_when_disabled_or_locally_invalid(
     app, bearer, options, issuer, status
 ):
     wire = Wire()
@@ -284,7 +284,7 @@ def test_row_21_no_introspection_when_disabled_or_locally_invalid(
     assert app[1] == (["other-client"] if status == 200 else [])
 
 
-def test_row_22_same_token_introspected_on_each_request(app, bearer):
+def test_same_token_introspected_on_each_request(app, bearer):
     wire = Wire(reply({"active": True}), reply({"active": False}))
     client = backend(app, wire, introspect=True, credential=CREDENTIAL)
     headers = bearer()
@@ -304,13 +304,13 @@ def test_row_22_same_token_introspected_on_each_request(app, bearer):
         ([ISSUER, OTHER_ISSUER], CREDENTIAL, "requires zone-keyed credentials"),
     ],
 )
-def test_row_23_invalid_credentials_fail_at_construction(issuers, credential, match):
+def test_invalid_credentials_fail_at_construction(issuers, credential, match):
     verifier = TokenVerifier(issuer=issuers, audience=RESOURCE)
     with pytest.raises(ConfigError, match=match):
         KeycardAuthBackend(verifier, introspect=True, credential=credential)
 
 
-def test_row_24_no_introspection_request_for_zone_without_credential(app, bearer):
+def test_no_introspection_request_for_zone_without_credential(app, bearer):
     wire = Wire()
     client = backend(
         app, wire, issuers=[ISSUER, OTHER_ISSUER], introspect=True,
@@ -331,7 +331,7 @@ def test_introspection_never_discovers_metadata_over_plaintext(app, bearer):
 
 
 @pytest.mark.parametrize("issuer", ["http://localhost:8080", "http://[::1]:3000"])
-def test_row_12b_loopback_issuer_reaches_introspection(app, bearer, issuer, monkeypatch):
+def test_loopback_issuer_reaches_introspection(app, bearer, issuer, monkeypatch):
     introspect = AsyncMock(return_value=TokenIntrospection(active=True))
     monkeypatch.setattr(AsyncClient, "introspect_token", introspect)
     client = backend(app, Wire(), issuers=issuer, introspect=True, credential=CREDENTIAL)
@@ -353,12 +353,12 @@ def test_introspection_deadline_covers_discovery_and_post(app, bearer):
 @pytest.mark.parametrize(
     ("introspection", "status"),
     [
-        pytest.param(reply({"active": True}), 403, id="row-25-active"),
-        pytest.param(reply({"active": False}), 401, id="row-25a-inactive"),
-        pytest.param(reply({}, 500), 503, id="row-25b-unavailable"),
+        pytest.param(reply({"active": True}), 403, id="active"),
+        pytest.param(reply({"active": False}), 401, id="inactive"),
+        pytest.param(reply({}, 500), 503, id="unavailable"),
     ],
 )
-def test_rows_25_and_25a_and_25b_scope_check_follows_introspection(
+def test_scope_check_follows_introspection(
     app, bearer, introspection, status
 ):
     wire = Wire(introspection)

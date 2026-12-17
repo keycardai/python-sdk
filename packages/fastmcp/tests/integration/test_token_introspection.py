@@ -100,7 +100,7 @@ def assert_unavailable(response):
 
 
 @pytest.mark.parametrize("options", [{}, {"introspect": False}])
-def test_row_1_default_and_false_do_not_introspect(
+def test_default_and_false_do_not_introspect(
     http_request, mock_async_client, options
 ):
     request, _, handled = http_request(**options)
@@ -109,7 +109,7 @@ def test_row_1_default_and_false_do_not_introspect(
     mock_async_client.introspect_token.assert_not_called()
 
 
-def test_row_2_active_token_uses_resource_owner_credential(
+def test_active_token_uses_resource_owner_credential(
     http_request, mock_async_client, mock_client_factory
 ):
     mock_async_client.introspect_token.return_value = TokenIntrospection(active=True)
@@ -125,7 +125,7 @@ def test_row_2_active_token_uses_resource_owner_credential(
     assert not discovery_client.kwargs["config"].auto_register_client
 
 
-def test_row_3_inactive_token_challenges_without_dispatch(http_request, mock_async_client):
+def test_inactive_token_challenges_without_dispatch(http_request, mock_async_client):
     mock_async_client.introspect_token.return_value = TokenIntrospection(active=False)
     request, token, handled = http_request(
         introspect=True, audience=["https://other.example.com/mcp", RESOURCE]
@@ -138,7 +138,7 @@ def test_row_3_inactive_token_challenges_without_dispatch(http_request, mock_asy
 
 
 @pytest.mark.parametrize(("status", "code"), [(401, "invalid_client"), (500, "server_error")])
-def test_row_4_failure_returns_503_without_challenge(
+def test_failure_returns_503_without_challenge(
     http_request, mock_async_client, status, code
 ):
     mock_async_client.introspect_token.side_effect = OAuthProtocolError(
@@ -156,7 +156,7 @@ def test_row_4_failure_returns_503_without_challenge(
     ("credential", "message"),
     [(None, "requires a credential"), (object(), "does not provide client authentication")],
 )
-def test_row_5_no_client_authentication_is_a_configuration_error(
+def test_no_client_authentication_is_a_configuration_error(
     mock_client_factory, credential, message
 ):
     with pytest.raises(AuthProviderConfigurationError, match=message):
@@ -260,7 +260,7 @@ def test_introspection_never_discovers_metadata_over_plaintext(mock_client_facto
 
 
 @pytest.mark.parametrize("issuer", ["http://localhost:8080", "http://[::1]:3000"])
-def test_row_12b_loopback_issuer_creates_introspection_client(
+def test_loopback_issuer_creates_introspection_client(
     mock_client_factory, mock_client, issuer
 ):
     mock_client_factory.create_client.side_effect = None
@@ -275,7 +275,7 @@ def test_row_12b_loopback_issuer_creates_introspection_client(
     assert mock_client_factory.create_async_client.call_args_list[0].args[0] == issuer
 
 
-def test_row_12a_plaintext_jwks_is_a_config_error(mock_client_factory, mock_metadata):
+def test_plaintext_jwks_is_a_config_error(mock_client_factory, mock_metadata):
     mock_metadata.jwks_uri = "http://keys.example.com/jwks"
     with pytest.raises(
         AuthProviderConfigurationError, match="^jwks_uri must use HTTPS or loopback HTTP$"
@@ -331,7 +331,7 @@ def test_same_token_is_introspected_on_every_request(http_request, mock_async_cl
     ]
 
 
-def test_row_25_active_token_still_requires_scope(http_request, mock_async_client):
+def test_active_token_still_requires_scope(http_request, mock_async_client):
     mock_async_client.introspect_token.return_value = TokenIntrospection(active=True)
     request, token, handled = http_request(introspect=True, required_scopes=["write"])
     response = request()
@@ -349,7 +349,7 @@ def test_row_25_active_token_still_requires_scope(http_request, mock_async_clien
     )
 
 
-def test_row_25a_inactive_token_takes_precedence(http_request, mock_async_client):
+def test_inactive_token_takes_precedence(http_request, mock_async_client):
     mock_async_client.introspect_token.return_value = TokenIntrospection(active=False)
     request, _, handled = http_request(introspect=True, required_scopes=["write"])
     assert_inactive(request())
@@ -357,7 +357,7 @@ def test_row_25a_inactive_token_takes_precedence(http_request, mock_async_client
     mock_async_client.introspect_token.assert_awaited_once()
 
 
-def test_row_25b_introspection_failure_takes_precedence(http_request, mock_async_client):
+def test_introspection_failure_takes_precedence(http_request, mock_async_client):
     mock_async_client.introspect_token.side_effect = TimeoutError()
     request, _, handled = http_request(introspect=True, required_scopes=["write"])
     assert_unavailable(request())

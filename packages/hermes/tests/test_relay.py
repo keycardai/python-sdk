@@ -82,8 +82,7 @@ def req(id: int, method: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": id, "method": method, "params": {}}
 
 
-# row 30
-def test_row_30_401_acquires_a_new_token_and_retries_once(tmp_path) -> None:
+def test_acquires_a_new_token_and_retries_once(tmp_path) -> None:
     server = FakeServer()
     relay, client = make_relay(tmp_path, server)
     server.unauthorized_remaining = 1
@@ -96,8 +95,7 @@ def test_row_30_401_acquires_a_new_token_and_retries_once(tmp_path) -> None:
     assert len(client.exchange_calls) == 3
 
 
-# row 31
-def test_row_31_404_replays_initialize_and_retries_on_the_new_session(tmp_path) -> None:
+def test_replays_initialize_and_retries_on_the_new_session(tmp_path) -> None:
     server = FakeServer()
     relay, _ = make_relay(tmp_path, server)
     init = req(1, "initialize")
@@ -112,8 +110,7 @@ def test_row_31_404_replays_initialize_and_retries_on_the_new_session(tmp_path) 
     assert relay.session_id == "s2"
 
 
-# row 32
-def test_row_32_batch_notification_and_sse(tmp_path) -> None:
+def test_batch_notification_and_sse(tmp_path) -> None:
     server = FakeServer()
     server.sse_methods.add("tools/call")
     relay, _ = make_relay(tmp_path, server)
@@ -135,8 +132,7 @@ def test_an_sse_event_split_over_several_data_lines_is_one_message(tmp_path) -> 
     assert _sse_events(text) == ['{"jsonrpc": "2.0",\n "id": 7}', '{"a": 1}']
 
 
-# row 42
-def test_row_42_a_slow_request_does_not_hold_up_the_next(tmp_path) -> None:
+def test_a_slow_request_does_not_hold_up_the_next(tmp_path) -> None:
     import threading
 
     server = FakeServer()
@@ -165,8 +161,7 @@ def test_row_42_a_slow_request_does_not_hold_up_the_next(tmp_path) -> None:
     assert sorted(r["id"] for r in replies) == [1, 2]
 
 
-# row 34
-def test_row_34_missing_secret_env_fails_every_request_without_a_token_request(tmp_path) -> None:
+def test_missing_secret_env_fails_every_request_without_a_token_request(tmp_path) -> None:
     server = FakeServer()
     relay, client = make_relay(tmp_path, server, secret=None)
     replies = run(relay, req(1, "tools/list"), {"jsonrpc": "2.0", "method": "notifications/x"}, req(2, "tools/list"))

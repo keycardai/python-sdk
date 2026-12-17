@@ -332,11 +332,11 @@ class TestOAuthStrategyGetAuthMetadata:
 @pytest.mark.parametrize(
     ("endpoint", "allowed"),
     [
-        pytest.param("http://auth.example.com/authorize", False, id="row-12a-plaintext"),
-        pytest.param("http://localhost:8080/authorize", True, id="row-12b-loopback"),
+        pytest.param("http://auth.example.com/authorize", False, id="plaintext"),
+        pytest.param("http://localhost:8080/authorize", True, id="loopback"),
     ],
 )
-async def test_rows_12a_and_12b_authorization_endpoint(monkeypatch, endpoint, allowed):
+async def test_authorization_endpoint(monkeypatch, endpoint, allowed):
     _, _, storage = create_test_storage()
     coordinator = MockCoordinator()
     client_factory = MagicMock()

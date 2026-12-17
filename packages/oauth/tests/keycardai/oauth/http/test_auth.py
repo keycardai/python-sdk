@@ -36,7 +36,7 @@ def _decode_basic(header: str) -> tuple[str, str]:
     return client_id, client_secret
 
 
-# ClientSecret spec row 8 (spec-version 3). RFC 6749 Section 2.3.1 requires each
+# RFC 6749 Section 2.3.1 requires each
 # half to be encoded before it goes into the Basic credential.
 SPEC_ROW_8 = ("ua:client", "a b+%41", "ua%3Aclient", "a%20b%2B%2541")
 
@@ -45,7 +45,7 @@ class TestBasicEncoding:
     @pytest.mark.parametrize(
         ("client_id", "client_secret", "wire_id", "wire_secret"),
         [
-            pytest.param(*SPEC_ROW_8, id="client-secret-row-8"),
+            pytest.param(*SPEC_ROW_8, id="client-secret-"),
             pytest.param("plain-id_1.2~", "Secret09", "plain-id_1.2~", "Secret09", id="unreserved"),
             pytest.param("id", "ab+/c=", "id", "ab%2B%2Fc%3D", id="base64-characters"),
             pytest.param("ïd", "秘密", "%C3%AFd", "%E7%A7%98%E5%AF%86", id="utf-8"),
@@ -142,7 +142,7 @@ HELPERS = [
 
 
 class TestBasicEncodingOnEveryGrant:
-    """ClientSecret spec row 8: every grant that sends a raw client ID and
+    """Every grant that sends a raw client ID and
     secret with HTTP Basic sends the same encoded header."""
 
     CONFIG = ClientConfig(enable_metadata_discovery=False, auto_register_client=False)

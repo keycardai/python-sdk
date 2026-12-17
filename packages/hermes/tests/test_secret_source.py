@@ -1,11 +1,11 @@
-"""Row 8: the secret source acquires once per name, in the first hydration only."""
+"""The secret source acquires once per name, in the first hydration only."""
 
 from __future__ import annotations
 
 from .conftest import OTHER, RESOURCE, base_settings
 
 
-def test_row_8_fetch_acquires_each_name_once(make_harness) -> None:
+def test_fetch_acquires_each_name_once(make_harness) -> None:
     h = make_harness(base_settings(secrets={"CAL_KEY": RESOURCE, "OTHER_KEY": OTHER}))
     source = h.ctx.secret_sources[0]
     assert source.is_enabled({}) is True

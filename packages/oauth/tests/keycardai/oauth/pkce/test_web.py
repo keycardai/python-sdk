@@ -733,7 +733,7 @@ def _http_client_mock(json_bodies: list[dict]) -> MagicMock:
 
 
 # ---------------------------------------------------------------------------
-# Code exchange with a credential (spec-version 6)
+# Code exchange with a credential
 # ---------------------------------------------------------------------------
 
 TOKEN_ENDPOINT = "https://auth.example.com/token"
@@ -773,7 +773,7 @@ def _wire_client(transport: AsyncMock) -> AsyncClient:
         ("?scope=openid%20offline_access", {}, ["openid offline_access"]),
     ],
 )
-async def test_row_36_authorize_and_begin_scope(endpoint_query, scope_options, expected):
+async def test_authorize_and_begin_scope(endpoint_query, scope_options, expected):
     metadata = AuthorizationServerMetadata(
         issuer="https://auth.example.com",
         authorization_endpoint=f"https://auth.example.com/authorize{endpoint_query}",
@@ -805,7 +805,7 @@ async def test_row_36_authorize_and_begin_scope(endpoint_query, scope_options, e
         (None, "rt", None),
     ],
 )
-async def test_row_36_complete_reports_only_granted_scope(
+async def test_complete_reports_only_granted_scope(
     monkeypatch, response_scope, refresh_token, expected
 ):
     metadata = AuthorizationServerMetadata(
@@ -854,7 +854,7 @@ async def test_row_36_complete_reports_only_granted_scope(
         ({}, "offline_access", None),
     ],
 )
-async def test_row_37_refresh_leaves_omitted_scope_unset(
+async def test_refresh_leaves_omitted_scope_unset(
     monkeypatch, scope_options, prior_scope, expected
 ):
     metadata = AuthorizationServerMetadata(
@@ -903,7 +903,6 @@ async def test_row_37_refresh_leaves_omitted_scope_unset(
 
 @pytest.mark.asyncio
 async def test_exchange_with_credential_sends_credential_fields():
-    """Spec row 17."""
     transport = _token_transport()
     credential = WorkloadIdentity(lambda: "platform-token", client_id="acr_123")
 
@@ -930,7 +929,7 @@ async def test_exchange_with_credential_sends_credential_fields():
 
 @pytest.mark.asyncio
 async def test_exchange_with_client_secret_credential_uses_its_headers():
-    """Spec row 17: the headers are the credential's."""
+    """The headers are the credential's."""
     transport = _token_transport()
 
     await _wire_client(transport).exchange_authorization_code(
@@ -961,7 +960,6 @@ class _NoClientAuthentication:
     ],
 )
 async def test_exchange_rejects_invalid_credential_config(kwargs):
-    """Spec row 18 for the code-exchange building block."""
     transport = _token_transport()
 
     with pytest.raises(ConfigError):
@@ -987,7 +985,7 @@ async def test_exchange_rejects_invalid_credential_config(kwargs):
     ],
 )
 async def test_complete_rejects_invalid_client_config(monkeypatch, kwargs):
-    """Spec row 18 for web-app complete; no client authentication is also rejected."""
+    """Web-app completion also rejects missing client authentication."""
     async_client = MagicMock()
     monkeypatch.setattr("keycardai.oauth.pkce.web.AsyncClient", async_client)
 
@@ -1006,7 +1004,6 @@ async def test_complete_rejects_invalid_client_config(monkeypatch, kwargs):
 
 @pytest.mark.asyncio
 async def test_exchange_with_web_identity_signs_for_token_endpoint(tmp_path):
-    """Spec row 20."""
     transport = _token_transport()
     credential = WebIdentity(
         server_name="app", storage_dir=str(tmp_path), client_id="https://app.example.com"
@@ -1031,7 +1028,6 @@ async def test_exchange_with_web_identity_signs_for_token_endpoint(tmp_path):
 
 @pytest.mark.asyncio
 async def test_exchange_returns_credential_error_without_request():
-    """Spec row 21."""
     transport = _token_transport()
     failure = WorkloadIdentityRuntimeError("token file is empty", source="file")
 
@@ -1052,7 +1048,7 @@ async def test_exchange_returns_credential_error_without_request():
 
 @pytest.mark.asyncio
 async def test_begin_then_complete_with_workload_identity(monkeypatch):
-    """Spec rows 19 and 22: one client_id on the authorize URL and the exchange."""
+    """One client_id on the authorize URL and the exchange."""
     transport = _token_transport()
     monkeypatch.setattr(
         "keycardai.oauth.pkce.web.AsyncClient",

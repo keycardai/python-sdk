@@ -68,11 +68,11 @@ def create_registration_service(oauth_storage, client_name="Test Client", client
 @pytest.mark.parametrize(
     ("endpoint", "allowed"),
     [
-        pytest.param("http://auth.example.com/register", False, id="row-12a-plaintext"),
-        pytest.param("http://localhost:8080/register", True, id="row-12b-loopback"),
+        pytest.param("http://auth.example.com/register", False, id="plaintext"),
+        pytest.param("http://localhost:8080/register", True, id="loopback"),
     ],
 )
-async def test_rows_12a_and_12b_registration_endpoint(
+async def test_registration_endpoint(
     oauth_storage, auth_server_metadata, redirect_uris, endpoint, allowed
 ):
     requests = []

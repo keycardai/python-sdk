@@ -166,7 +166,7 @@ def grant_with(stub: StubExchangeClient, **kwargs) -> KeycardGrant:
     return KeycardGrant(client=stub, **kwargs)
 
 
-# Rows 1, 11, 35: on-behalf-of through sync and async tools.
+# On-behalf-of through sync and async tools.
 async def test_on_behalf_of_exchanges_the_callers_token_for_sync_and_async_tools():
     stub = StubExchangeClient()
     agent = make_agent(
@@ -183,7 +183,6 @@ async def test_on_behalf_of_exchanges_the_callers_token_for_sync_and_async_tools
     assert all(c.resource == RESOURCE for c in stub.exchange_calls)
 
 
-# Row 2
 async def test_impersonation_uses_the_substitute_user_path():
     stub = StubExchangeClient()
     result = await make_agent(grant_with(stub)).run(
@@ -193,7 +192,6 @@ async def test_impersonation_uses_the_substitute_user_path():
     assert stub.exchange_calls == []
 
 
-# Rows 3, 4
 async def test_as_self_uses_client_credentials_with_request_scopes():
     stub = StubExchangeClient()
     grant = grant_with(stub, request_scopes={RESOURCE: ["read", "write"]})
@@ -203,7 +201,6 @@ async def test_as_self_uses_client_credentials_with_request_scopes():
     assert stub.self_calls[0]["scope"] == "read write"
 
 
-# Row 5
 async def test_on_behalf_of_request_scopes_reach_the_exchange():
     stub = StubExchangeClient()
     grant = grant_with(stub, request_scopes={RESOURCE: ["read", "write"]})
@@ -211,7 +208,6 @@ async def test_on_behalf_of_request_scopes_reach_the_exchange():
     assert stub.exchange_calls[0].scope == "read write"
 
 
-# Rows 6, 32 (third case), 34
 async def test_missing_identity_is_recorded_not_raised():
     stub = StubExchangeClient()
     result = await make_agent(grant_with(stub)).run("go", deps=object())
@@ -230,7 +226,6 @@ async def test_identity_on_run_metadata_only_is_not_read():
     assert stub.exchange_calls == []
 
 
-# Row 32
 @dataclass
 class AppDeps:
     user: str
@@ -247,7 +242,6 @@ async def test_identity_resolves_from_deps_itself_or_deps_keycard_identity():
     )
 
 
-# Row 33
 async def test_identity_from_callable_runs_per_tool_call_and_fallback_fills_none():
     stub = StubExchangeClient()
     seen: list[str] = []
@@ -268,7 +262,6 @@ async def test_identity_from_callable_runs_per_tool_call_and_fallback_fills_none
     assert seen == ["read_token", "read_token"]
 
 
-# Row 7
 def test_tool_schema_carries_no_keycard_fields():
     agent = make_agent(grant_with(StubExchangeClient()))
     for name in ("read_token", "read_token_ctx"):
@@ -276,7 +269,6 @@ def test_tool_schema_carries_no_keycard_fields():
         assert set(schema["properties"]) == {"resource"}
 
 
-# Row 8
 async def test_partial_grant_yields_token_and_resource_error_side_by_side():
     stub = StubExchangeClient()
     stub.denied_resources.add(OTHER)
@@ -290,7 +282,7 @@ async def test_partial_grant_yields_token_and_resource_error_side_by_side():
     assert "GLOBAL_ERROR" not in out
 
 
-# Rows 9, 38: sign-in pauses, tool body never runs.
+# Sign-in pauses, tool body never runs.
 async def test_expired_subject_token_pauses_for_sign_in():
     stub = StubExchangeClient()
     agent = make_agent(
@@ -320,7 +312,6 @@ async def test_missing_identity_with_sign_in_url_pauses_with_reason_missing_iden
     assert TOOL_BODY_RUNS == []
 
 
-# Row 10
 async def test_expired_subject_token_without_sign_in_url_records_an_error():
     stub = StubExchangeClient()
     out = (
@@ -331,7 +322,7 @@ async def test_expired_subject_token_without_sign_in_url_records_an_error():
     assert "subject_token_expired" in out and stub.exchange_calls == []
 
 
-# Rows 39, 40, 41, 42: consent pause and the resume paths.
+# Consent pause and the resume paths.
 def consent_agent(stub: StubExchangeClient, **kwargs):
     grant = grant_with(stub, authorization_url="https://zone/consent", **kwargs)
     return make_agent(grant, output_type=[str, DeferredToolRequests])
@@ -371,17 +362,17 @@ async def assert_background_sign_in_payload(background, expired):
 
 
 @pytest.mark.parametrize("expired", [False, True])
-async def test_row_55_background_sign_in_payload(expired):
+async def test_background_sign_in_payload(expired):
     await assert_background_sign_in_payload(True, expired)
 
 
 @pytest.mark.parametrize("background", [False, None])
 @pytest.mark.parametrize("expired", [False, True])
-async def test_row_56_sign_in_payload_omits_background(background, expired):
+async def test_sign_in_payload_omits_background(background, expired):
     await assert_background_sign_in_payload(background, expired)
 
 
-async def test_row_57_background_does_not_change_error_or_consent_routing():
+async def test_background_does_not_change_error_or_consent_routing():
     stub = StubExchangeClient()
     agent = make_agent(grant_with(stub, background=True))
     result = await agent.run("go", deps=None)
@@ -397,7 +388,7 @@ async def test_row_57_background_does_not_change_error_or_consent_routing():
     assert TOOL_BODY_RUNS == []
 
 
-async def test_row_58_background_sign_in_on_follow_up_call():
+async def test_background_sign_in_on_follow_up_call():
     stub = StubExchangeClient()
     agent = make_agent(
         grant_with(stub, sign_in_url="https://zone/sign-in", background=True),
@@ -461,7 +452,6 @@ async def test_denied_resume_never_runs_the_tool_or_acquires():
     assert len(stub.exchange_calls) == calls_before and TOOL_BODY_RUNS == []
 
 
-# Row 43
 async def test_defer_on_auth_false_fails_the_call_with_the_url_instead_of_pausing():
     stub = StubExchangeClient()
     agent = make_agent(
@@ -474,7 +464,7 @@ async def test_defer_on_auth_false_fails_the_call_with_the_url_instead_of_pausin
 
 
 @pytest.mark.parametrize("expired", [False, True])
-async def test_row_55_background_sign_in_fallback(expired):
+async def test_background_sign_in_fallback(expired):
     stub = StubExchangeClient()
     deps = Access.on_behalf_of(jwt_with_exp(time.time() - 60)) if expired else None
 
@@ -595,7 +585,6 @@ def test_resume_results_hands_metadata_back_and_merges_the_hosts():
     assert isinstance(results.approvals["a"], ToolApproved)
 
 
-# Row 44
 async def test_as_self_denial_never_pauses():
     stub = StubExchangeClient()
     stub.self_granted = False
@@ -604,7 +593,6 @@ async def test_as_self_denial_never_pauses():
     assert isinstance(result.output, str) and "RESOURCE_ERROR" in result.output
 
 
-# Row 36
 async def test_parallel_tool_calls_each_see_their_own_access_context():
     stub = StubExchangeClient()
     agent = make_agent(
@@ -622,7 +610,6 @@ async def test_parallel_tool_calls_each_see_their_own_access_context():
     assert second.endswith(f"obo-tok-for-{OTHER}")
 
 
-# Row 37
 async def test_concurrent_runs_exchange_their_own_identity():
     stub = StubExchangeClient()
     agent = make_agent(grant_with(stub))
@@ -633,7 +620,6 @@ async def test_concurrent_runs_exchange_their_own_identity():
     assert a.output == f"obo-a-for-{RESOURCE}" and b.output == f"obo-b-for-{RESOURCE}"
 
 
-# Row 49
 async def test_tool_resources_callable_returning_empty_acquires_nothing():
     stub = StubExchangeClient()
 
@@ -654,7 +640,7 @@ async def test_tool_resources_callable_returning_empty_acquires_nothing():
     assert "NO_TOKEN" in out and f"obo-tok-for-{RESOURCE}" in out
 
 
-# Row 46 (capability half): checked on the agent, not on in_durable_context,
+# Checked on the agent, not on in_durable_context,
 # which a durability engine reports false inside its activities.
 def test_durability_capability_raises_before_acquiring():
     from pydantic_ai.durable_exec._base import BaseDurabilityCapability
@@ -689,7 +675,6 @@ def test_durability_capability_raises_before_acquiring():
     )  # type: ignore[arg-type]
 
 
-# Rows 12, 14
 def test_configuration_errors():
     with pytest.raises(Exception, match="zone_url"):
         KeycardGrant(resources=[RESOURCE], client_id="a", client_secret="b")
@@ -703,7 +688,6 @@ def test_configuration_errors():
         )
 
 
-# Row 13
 def test_client_id_and_secret_are_client_secret_shorthand():
     from keycardai.oauth.server.credentials import ClientSecret
 
@@ -717,7 +701,7 @@ def test_client_id_and_secret_are_client_secret_shorthand():
     assert stub.exchange_calls[0].client_assertion is None
 
 
-# Rows 18 to 24: grant() / agrant()
+# Grant() / agrant()
 def test_grant_serves_tools_outside_the_agent_and_not_after():
     stub = StubExchangeClient()
     grant = grant_with(stub, tool_resources={"other_tool": [OTHER]})
@@ -752,7 +736,6 @@ def test_grant_without_identity_uses_fallback_or_records_missing_identity():
         assert access.has_error() and access.get_error()["code"] == "missing_identity"
 
 
-# Rows 25, 26
 def test_access_factories():
     assert Access.as_self().as_self is True
     assert Access.on_behalf_of("t").subject_token == "t"
@@ -766,7 +749,6 @@ def test_access_factories():
             Access.impersonate(bad)
 
 
-# Row 17
 async def test_two_runs_on_one_loop_share_one_client(monkeypatch):
     built: list[StubExchangeClient] = []
 
@@ -789,7 +771,6 @@ async def test_two_runs_on_one_loop_share_one_client(monkeypatch):
     assert len(built[0].exchange_calls) == 2
 
 
-# Row 31
 def test_get_access_context_outside_any_seam_reports_missing_capability():
     with pytest.raises(RuntimeError, match="KeycardGrant"):
         get_access_context()
@@ -828,7 +809,6 @@ class StubAssertionCredential:
         )
 
 
-# Row 15
 async def test_assertion_credential_reaches_the_exchange():
     stub = StubExchangeClient()
     grant = grant_with(stub, application_credential=StubAssertionCredential())
@@ -837,7 +817,6 @@ async def test_assertion_credential_reaches_the_exchange():
     assert stub.exchange_calls[0].client_assertion == "stub-assertion"
 
 
-# Row 16
 async def test_assertion_credential_reaches_the_client_credentials_grant():
     stub = StubExchangeClient()
     grant = grant_with(stub, application_credential=StubAssertionCredential())
@@ -847,7 +826,7 @@ async def test_assertion_credential_reaches_the_client_credentials_grant():
     assert call["client_assertion_type"].endswith("jwt-bearer")
 
 
-# Row 45, without HandleDeferredToolCalls: the framework's own error, nothing added.
+# without HandleDeferredToolCalls: the framework's own error, nothing added.
 async def test_pause_without_deferred_tool_requests_in_output_type_is_the_frameworks_error():
     from pydantic_ai.exceptions import UserError
 
@@ -859,7 +838,7 @@ async def test_pause_without_deferred_tool_requests_in_output_type_is_the_framew
     assert TOOL_BODY_RUNS == []
 
 
-# Row 45, with HandleDeferredToolCalls: the pause is resolved inside the run,
+# with HandleDeferredToolCalls: the pause is resolved inside the run,
 # and the approved re-run re-acquires.
 async def test_handle_deferred_tool_calls_resolves_the_pause_in_run():
     from pydantic_ai.capabilities import HandleDeferredToolCalls

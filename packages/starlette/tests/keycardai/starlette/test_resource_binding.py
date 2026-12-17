@@ -1,6 +1,5 @@
 """Conformance: bearer-token-verification-middleware v7 and route-level-auth-gating v2.
 
-Bearer row 7a applies only to the eventual release removing legacy support.
 """
 
 import time
@@ -109,9 +108,9 @@ def request(client, path, headers=None, *, status, metadata=None):
 @pytest.mark.parametrize(
     ("path", "headers", "expected"),
     [
-        pytest.param("/mcp", None, f"{METADATA}/mcp", id="row_12_proxy"),
-        pytest.param("/tools", None, None, id="row_12a_path"),
-        pytest.param("/mcp?other=1", None, None, id="row_12a_query"),
+        pytest.param("/mcp", None, f"{METADATA}/mcp", id="proxy"),
+        pytest.param("/tools", None, None, id="path"),
+        pytest.param("/mcp?other=1", None, None, id="query"),
         pytest.param(
             "/mcp",
             {
@@ -120,24 +119,24 @@ def request(client, path, headers=None, *, status, metadata=None):
                 "X-Forwarded-Proto": "https",
             },
             f"{METADATA}/mcp",
-            id="row_12c_untrusted_headers",
+            id="untrusted_headers",
         ),
     ],
 )
-def test_row_12_12a_12c_challenge_matches_only_path_and_query(path, headers, expected):
+def test_challenge_matches_only_path_and_query(path, headers, expected):
     provider = AuthProvider(zone_url=ISSUER, resource_identifier=IDENTIFIER)
     with TestClient(protected_app(provider)) as client:
         request(client, path, headers, status=401, metadata=expected)
 
 
-def test_row_1_query_matches_verbatim():
+def test_query_matches_verbatim():
     provider = AuthProvider(zone_url=ISSUER, resource_identifier=f"{IDENTIFIER}?v=1")
     with TestClient(protected_app(provider)) as client:
         request(client, "/mcp?v=1", status=401, metadata=f"{METADATA}/mcp?v=1")
         request(client, "/mcp", status=401)
 
 
-def test_row_12b_bare_origin_audience_is_exact(token_headers):
+def test_bare_origin_audience_is_exact(token_headers):
     provider = AuthProvider(zone_url=ISSUER, resource_identifier=ORIGIN)
     with TestClient(protected_app(provider)) as client:
         request(client, "/", status=401, metadata=METADATA)
@@ -148,14 +147,14 @@ def test_row_12b_bare_origin_audience_is_exact(token_headers):
         request(client, "/", token_headers(ORIGIN), status=200)
 
 
-def test_row_12d_mounted_target_keeps_prefix():
+def test_mounted_target_keeps_prefix():
     provider = AuthProvider(zone_url=ISSUER, resource_identifier=f"{ORIGIN}/app/mcp")
     app = Starlette(routes=[Mount("/app", app=protected_app(provider))])
     with TestClient(app) as client:
         request(client, "/app/mcp", status=401, metadata=f"{METADATA}/app/mcp")
 
 
-def test_row_8_15_and_integration_2_same_issuer_different_audience(
+def test_same_issuer_different_audience(
     token_headers,
 ):
     with warnings.catch_warnings(record=True) as caught:
@@ -177,7 +176,7 @@ def test_row_8_15_and_integration_2_same_issuer_different_audience(
     assert 'error="invalid_token"' in challenge
 
 
-def test_row_8a_8b_8c_8d_8f_list_intersection_without_discovery(token_headers):
+def test_list_intersection_without_discovery(token_headers):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         app = protected_app(
@@ -196,17 +195,17 @@ def test_row_8a_8b_8c_8d_8f_list_intersection_without_discovery(token_headers):
     ("options", "aud", "invalid_signature"),
     [
         pytest.param(
-            {"allow_any_audience": True}, "another-resource", True, id="row_8g"
+            {"allow_any_audience": True}, "another-resource", True, id="any-audience"
         ),
         pytest.param(
             {"resource_identifier": "urn:example:service"},
             "urn:example:service",
             False,
-            id="row_8h",
+            id="urn-audience",
         ),
     ],
 )
-def test_row_8g_8h_verifier_only_modes(token_headers, options, aud, invalid_signature):
+def test_verifier_only_modes(token_headers, options, aud, invalid_signature):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         app = protected_app(AuthProvider(zone_url=ISSUER, **options))
@@ -220,7 +219,7 @@ def test_row_8g_8h_verifier_only_modes(token_headers, options, aud, invalid_sign
         assert 'error="invalid_token"' in request(client, "/mcp", failed, status=401)
 
 
-def test_row_16_16a_16c_zone_is_selected_before_verification(token_headers):
+def test_zone_is_selected_before_verification(token_headers):
     provider = AuthProvider(
         zone_url=ISSUER, enable_multi_zone=True, resource_identifiers_by_zone=ZONES
     )
@@ -237,7 +236,7 @@ def test_row_16_16a_16c_zone_is_selected_before_verification(token_headers):
         request(client, "/unknown/mcp", status=401)
 
 
-def test_row_16_provider_install_resolves_routed_zone(token_headers):
+def test_provider_install_resolves_routed_zone(token_headers):
     app = Starlette(
         routes=[
             Route("/{zone_id:int}/mcp", requires("authenticated")(handled)),
@@ -260,7 +259,7 @@ def test_row_16_provider_install_resolves_routed_zone(token_headers):
         assert 'error="invalid_token"' in request(client, "/123/mcp", headers, status=401)
 
 
-def test_row_16c_per_zone_install_keeps_anonymous_public_routes_public(token_headers):
+def test_per_zone_install_keeps_anonymous_public_routes_public(token_headers):
     app = Starlette(routes=[Route("/health", handled)])
     AuthProvider(
         enable_multi_zone=True, resource_identifiers_by_zone=ZONES
@@ -271,7 +270,7 @@ def test_row_16c_per_zone_install_keeps_anonymous_public_routes_public(token_hea
         request(client, "/health", token, status=401)
 
 
-def test_row_1_protected_router_verifies_application_routes(token_headers):
+def test_protected_router_verifies_application_routes(token_headers):
     async def authenticated(request):
         return PlainTextResponse(str(request.user.is_authenticated))
 
@@ -295,7 +294,7 @@ def test_row_1_protected_router_verifies_application_routes(token_headers):
         )
 
 
-def test_row_16_installed_zone_metadata_remains_public():
+def test_installed_zone_metadata_remains_public():
     provider = AuthProvider(
         zone_url=ISSUER,
         enable_multi_zone=True,
@@ -310,7 +309,7 @@ def test_row_16_installed_zone_metadata_remains_public():
 
 
 @pytest.mark.parametrize("per_zone", [False, True])
-def test_row_1_standalone_backend_keeps_only_bound_metadata_public(per_zone):
+def test_standalone_backend_keeps_only_bound_metadata_public(per_zone):
     identifier = f"{IDENTIFIER}?v=1"
     options = (
         {"resource_identifiers_by_zone": {"a": identifier}}
@@ -352,7 +351,7 @@ def test_row_1_standalone_backend_keeps_only_bound_metadata_public(per_zone):
         assert client.post(f"{resource}?v=1").status_code == 401
 
 
-def test_row_1_standalone_backend_requires_auth_for_non_discovery_routes(token_headers):
+def test_standalone_backend_requires_auth_for_non_discovery_routes(token_headers):
     provider = AuthProvider(zone_id="z", resource_identifier=IDENTIFIER)
     paths = ("/.well-known/oauth-protected-resource/extra", "/.well-known/jwks.json")
     app = Starlette(routes=[Route(path, handled, name="jwks") for path in paths])
@@ -372,7 +371,7 @@ def test_row_1_standalone_backend_requires_auth_for_non_discovery_routes(token_h
         request(client, "/.well-known/jwks.json", token, status=200)
 
 
-def test_row_17_grant_uses_verified_issuer_client(monkeypatch, token_headers):
+def test_grant_uses_verified_issuer_client(monkeypatch, token_headers):
     issuer = "https://login.example.com:8443"
     zone_a = "https://a.login.example.com:8443"
     zone_b = "https://b.login.example.com:8443"
@@ -425,7 +424,7 @@ def test_row_17_grant_uses_verified_issuer_client(monkeypatch, token_headers):
 
 @pytest.mark.parametrize("zone_id", [None, "unknown"])
 @pytest.mark.asyncio
-async def test_row_17_grant_rejects_missing_or_unknown_zone(zone_id):
+async def test_grant_rejects_missing_or_unknown_zone(zone_id):
     factory = Mock()
     provider = AuthProvider(
         zone_url=ISSUER,
@@ -439,7 +438,7 @@ async def test_row_17_grant_rejects_missing_or_unknown_zone(zone_id):
     factory.create_async_client.assert_not_called()
 
 
-def test_row_16b_discoverable_multi_zone_requires_zone_map():
+def test_discoverable_multi_zone_requires_zone_map():
     expected = "resource_identifiers_by_zone"
     with pytest.raises(ResourceBindingConfigError, match=expected):
         AuthProvider(enable_multi_zone=True, resource_identifier=IDENTIFIER)
@@ -473,17 +472,17 @@ def test_row_16b_discoverable_multi_zone_requires_zone_map():
     ("options", "audience"),
     [
         pytest.param(
-            {"multi_resource": True, "audience": [IDENTIFIER]}, IDENTIFIER, id="row_8a"
+            {"multi_resource": True, "audience": [IDENTIFIER]}, IDENTIFIER, id="explicit-audience"
         ),
-        pytest.param({"allow_any_audience": True}, IDENTIFIER, id="row_8g"),
+        pytest.param({"allow_any_audience": True}, IDENTIFIER, id="any-audience"),
         pytest.param(
             {"resource_identifier": "urn:example:service"},
             "urn:example:service",
-            id="row_8h",
+            id="urn-audience",
         ),
     ],
 )
-def test_row_8a_8g_8h_multi_zone_verifier_only(token_headers, options, audience):
+def test_multi_zone_verifier_only(token_headers, options, audience):
     provider = AuthProvider(zone_url=ISSUER, enable_multi_zone=True, **options)
     with TestClient(protected_app(provider)) as client:
         headers = token_headers(audience, "https://a.keycard.cloud")
@@ -492,7 +491,7 @@ def test_row_8a_8g_8h_multi_zone_verifier_only(token_headers, options, audience)
         request(client, "/b/mcp", headers, status=401)
 
 
-def test_row_8a_multi_zone_verifier_only_install_resolves_routed_zone(token_headers):
+def test_multi_zone_verifier_only_install_resolves_routed_zone(token_headers):
     app = Starlette(
         routes=[
             Route("/{zone_id:int}/mcp", requires("authenticated")(handled)),
@@ -516,7 +515,7 @@ def test_row_8a_multi_zone_verifier_only_install_resolves_routed_zone(token_head
         assert 'error="invalid_token"' in request(client, "/123/mcp", headers, status=401)
 
 
-def test_row_8_prebuilt_verifier_mismatch_is_detectable():
+def test_prebuilt_verifier_mismatch_is_detectable():
     with pytest.raises(ResourceBindingConfigError, match="audience"):
         KeycardAuthBackend(
             TokenVerifier(issuer=ISSUER, audience="wrong"),
@@ -531,7 +530,7 @@ def test_row_8_prebuilt_verifier_mismatch_is_detectable():
         )
 
 
-def test_row_17_shared_binding_accepts_exactly_the_trusted_issuers(
+def test_shared_binding_accepts_exactly_the_trusted_issuers(
     token_headers,
 ):
     with warnings.catch_warnings(record=True) as caught:
@@ -583,7 +582,7 @@ def test_row_17_shared_binding_accepts_exactly_the_trusted_issuers(
         "/.well-known/jwks.json",
     ],
 )
-def test_row_1_unpublished_metadata_paths_require_authentication(options, path):
+def test_unpublished_metadata_paths_require_authentication(options, path):
     reached = []
 
     async def application(request):
@@ -606,7 +605,7 @@ def test_row_1_unpublished_metadata_paths_require_authentication(options, path):
     assert reached == []
 
 
-def test_row_17_shared_issuer_drives_manual_wiring(token_headers):
+def test_shared_issuer_drives_manual_wiring(token_headers):
     base_url = "https://login.example.com:8443"
     zone_a = "https://a.login.example.com:8443"
     provider = AuthProvider(
@@ -642,7 +641,7 @@ def test_row_17_shared_issuer_drives_manual_wiring(token_headers):
 
 
 @pytest.mark.asyncio
-async def test_row_17_multi_zone_client_secret_keeps_shared_discovery():
+async def test_multi_zone_client_secret_keeps_shared_discovery():
     factory = Mock()
     options = {
         "client_factory": factory,
@@ -667,7 +666,7 @@ async def test_row_17_multi_zone_client_secret_keeps_shared_discovery():
         AuthProvider(enable_multi_zone=True, **options)
 
 
-def test_row_1_standalone_backend_finds_jwks_behind_middleware():
+def test_standalone_backend_finds_jwks_behind_middleware():
     provider = AuthProvider(zone_url=ISSUER, resource_identifier=IDENTIFIER)
     metadata = Router(
         well_known_metadata_routes(
@@ -694,7 +693,7 @@ def test_row_1_standalone_backend_finds_jwks_behind_middleware():
 
 
 @pytest.mark.parametrize("install", [True, False])
-def test_row_17_shared_metadata_uses_base_issuer(install):
+def test_shared_metadata_uses_base_issuer(install):
     provider = AuthProvider(
         zone_id="z",
         base_url="https://login.example.com:8443",
@@ -717,7 +716,7 @@ def test_row_17_shared_metadata_uses_base_issuer(install):
 
 
 @pytest.mark.parametrize("use_protected_router", [True, False])
-def test_row_17_readme_shared_discovery_uses_public_issuer(use_protected_router):
+def test_readme_shared_discovery_uses_public_issuer(use_protected_router):
     auth = AuthProvider(
         zone_id="z",
         resource_identifiers_by_zone=dict.fromkeys(ZONES, IDENTIFIER),
@@ -751,33 +750,33 @@ def test_row_17_readme_shared_discovery_uses_public_issuer(use_protected_router)
 @pytest.mark.parametrize(
     "options",
     [
-        pytest.param({"multi_resource": True, "audience": []}, id="row_8e"),
-        pytest.param({"multi_resource": True}, id="row_14b_missing"),
-        pytest.param({"multi_resource": True, "audience": "a"}, id="row_14b_scalar"),
-        pytest.param({"multi_resource": True, "audience": ZONES}, id="row_14b_map"),
+        pytest.param({"multi_resource": True, "audience": []}, id="empty-audiences"),
+        pytest.param({"multi_resource": True}, id="missing"),
+        pytest.param({"multi_resource": True, "audience": "a"}, id="scalar"),
+        pytest.param({"multi_resource": True, "audience": ZONES}, id="map"),
         pytest.param(
-            {"resource_identifier": IDENTIFIER, "allow_any_audience": True}, id="row_13"
+            {"resource_identifier": IDENTIFIER, "allow_any_audience": True}, id="conflicting-audience-modes"
         ),
         pytest.param(
             {"resource_identifier": IDENTIFIER, "resource_identifiers_by_zone": ZONES},
-            id="row_16b_single",
+            id="single",
         ),
         pytest.param(
             {"allow_any_audience": True, "resource_identifiers_by_zone": ZONES},
-            id="row_16b_any",
+            id="any",
         ),
-        pytest.param({"resource_identifiers_by_zone": ZONES}, id="row_16d"),
+        pytest.param({"resource_identifiers_by_zone": ZONES}, id="no-default-zone"),
         pytest.param(
             {
                 "multi_resource": True,
                 "resource_identifiers_by_zone": ZONES,
                 "audience": [ZONES["a"]],
             },
-            id="row_17a",
+            id="conflicting-zone-resolvers",
         ),
     ],
 )
-def test_row_13_14b_16b_invalid_configuration_never_warns(options):
+def test_invalid_configuration_never_warns(options):
     with (
         warnings.catch_warnings(record=True) as caught,
         pytest.raises(ResourceBindingConfigError),
@@ -812,10 +811,10 @@ def test_legacy_bearer_rejects_invalid_zone_before_verification(monkeypatch):
     ("audience", "path", "aud", "token_issuer", "warning"),
     [
         pytest.param(
-            None, "/mcp", "ignored", ISSUER, "resource_identifier", id="row_7"
+            None, "/mcp", "ignored", ISSUER, "resource_identifier", id="default-binding"
         ),
         pytest.param(
-            AUDIENCES, "/mcp", "resource-b", ISSUER, "resource_identifier", id="row_14"
+            AUDIENCES, "/mcp", "resource-b", ISSUER, "resource_identifier", id="explicit-legacy-audience"
         ),
         pytest.param(
             "resource-b",
@@ -823,7 +822,7 @@ def test_legacy_bearer_rejects_invalid_zone_before_verification(monkeypatch):
             "resource-b",
             ISSUER,
             "resource_identifier",
-            id="row_14a_scalar",
+            id="scalar",
         ),
         pytest.param(
             ZONES,
@@ -831,11 +830,11 @@ def test_legacy_bearer_rejects_invalid_zone_before_verification(monkeypatch):
             ZONES["a"],
             "https://a.keycard.cloud",
             "resource_identifiers_by_zone",
-            id="row_14a_map",
+            id="map",
         ),
     ],
 )
-def test_row_14_14a_legacy_modes_preserve_policy_and_warn_once(
+def test_legacy_modes_preserve_policy_and_warn_once(
     token_headers, audience, path, aud, token_issuer, warning
 ):
     with warnings.catch_warnings(record=True) as caught:
@@ -869,23 +868,23 @@ def test_row_14_14a_legacy_modes_preserve_policy_and_warn_once(
             {"resource_identifier": f"{IDENTIFIER}?v=1"},
             "/mcp?v=1",
             f"{METADATA}/mcp?v=1",
-            id="row_2",
+            id="mounted-path",
         ),
-        pytest.param({"resource_identifier": ORIGIN}, "/", METADATA, id="row_2a"),
+        pytest.param({"resource_identifier": ORIGIN}, "/", METADATA, id="root-path"),
         pytest.param(
-            {"resource_identifier": "urn:example:service"}, "/", None, id="row_7_urn"
+            {"resource_identifier": "urn:example:service"}, "/", None, id="urn"
         ),
-        pytest.param({"allow_any_audience": True}, "/", None, id="row_7_any"),
+        pytest.param({"allow_any_audience": True}, "/", None, id="any"),
     ],
 )
-def test_row_2_2a_7_anonymous_challenge_reuses_binding(options, path, metadata):
+def test_anonymous_challenge_reuses_binding(options, path, metadata):
     app = Starlette(routes=[Route("/{rest:path}", requires("authenticated")(handled))])
     AuthProvider(zone_url=ISSUER, **options).install(app)
     with TestClient(app) as client:
         request(client, path, status=401, metadata=metadata)
 
 
-def test_row_6_scope_challenge_omits_discovery_at_another_path(token_headers):
+def test_scope_challenge_omits_discovery_at_another_path(token_headers):
     app = Starlette(routes=[Route("/tools", requires("admin")(handled))])
     AuthProvider(zone_url=ISSUER, resource_identifier=IDENTIFIER).install(app)
     with TestClient(app) as client:
@@ -893,7 +892,7 @@ def test_row_6_scope_challenge_omits_discovery_at_another_path(token_headers):
     assert 'error="insufficient_scope"' in challenge
 
 
-def test_row_6_scope_failure_preserves_the_matching_binding(token_headers):
+def test_scope_failure_preserves_the_matching_binding(token_headers):
     provider = AuthProvider(
         zone_url=ISSUER, resource_identifier=IDENTIFIER, required_scopes=["admin"]
     )

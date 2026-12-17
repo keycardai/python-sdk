@@ -270,7 +270,7 @@ def test_as_self_failure_dict_carries_retryable(error, expected) -> None:
 
 @pytest.mark.parametrize("reason", ["policy_denied", None])
 @pytest.mark.parametrize("as_self", [False, True])
-def test_row_5a_resource_failure_preserves_optional_reason(as_self, reason) -> None:
+def test_resource_failure_preserves_optional_reason(as_self, reason) -> None:
     stub = StubExchangeClient()
     error = OAuthProtocolError(error="access_denied", reason=reason)
     stub.self_error = error
@@ -340,7 +340,7 @@ def test_credential_assertion_without_client_id_omits_it_from_as_self() -> None:
 
 
 def test_workload_identity_without_client_id_runs_both_grants() -> None:
-    """Workload Identity row 4e: client_credentials and token exchange are
+    """With WorkloadIdentity, client_credentials and token exchange are
     not checked for client_id."""
     stub = StubExchangeClient()
     eng = engine(stub, application_credential=WorkloadIdentity(lambda: "platform-token"))

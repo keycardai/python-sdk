@@ -1,10 +1,4 @@
-"""Device authorization grant (RFC 8628) on AsyncClient.
-
-Test names start with the row of the unit test table in the Keycard SDK spec
-(specs/oauth-client/device-authorization.md). The tests run against a fake
-transport and a fake clock. The fake clock records each wait and advances its
-time by it. Row 28 alone uses a real local server and httpx.
-"""
+"""Device authorization (RFC 8628), using a fake clock and local transports."""
 
 import asyncio
 import base64
@@ -243,7 +237,7 @@ FORM_HEADERS = {
         ({}, None),
     ],
 )
-async def test_row_39_requests_offline_access_only_when_listed(scope_options, expected):
+async def test_requests_offline_access_only_when_listed(scope_options, expected):
     transport = FakeTransport(device_response())
     await make_client(transport).request_device_authorization(
         client_id="public-app", metadata=METADATA, **scope_options
@@ -256,7 +250,7 @@ async def test_row_39_requests_offline_access_only_when_listed(scope_options, ex
     ("scope", "expected"),
     [("openid offline_access", ["openid", "offline_access"]), ("openid", ["openid"])],
 )
-async def test_row_40_poll_reports_granted_scope(scope, expected):
+async def test_poll_reports_granted_scope(scope, expected):
     transport = FakeTransport(respond(200, {**TOKEN_BODY, "scope": scope}))
     token = await poll_once_op(make_client(transport), client_id="public-app")
 
@@ -264,7 +258,7 @@ async def test_row_40_poll_reports_granted_scope(scope, expected):
     assert token.scope == expected
 
 
-async def test_row_41_refresh_of_device_grant_leaves_omitted_scope_unset():
+async def test_refresh_of_device_grant_leaves_omitted_scope_unset():
     transport = FakeTransport(
         respond(200, TOKEN_BODY),
         respond(200, {"access_token": "renewed", "refresh_token": "rotated"}),
@@ -287,7 +281,7 @@ async def test_row_41_refresh_of_device_grant_leaves_omitted_scope_unset():
     assert result.scope is None
 
 
-async def test_row_1_credential_scopes_and_two_resources():
+async def test_credential_scopes_and_two_resources():
     transport = FakeTransport(device_response())
     credential = FakeCredential()
 
@@ -311,7 +305,7 @@ async def test_row_1_credential_scopes_and_two_resources():
     assert transport.timeouts == [7.0]
 
 
-async def test_row_2_public_client_id():
+async def test_public_client_id():
     transport = FakeTransport(device_response())
 
     await make_client(transport).request_device_authorization(
@@ -329,18 +323,18 @@ async def test_row_2_public_client_id():
         pytest.param(
             {"credential": FakeCredential(), "client_id": "public-app"},
             "Pass exactly one of `credential` and `client_id`.",
-            id="row-3-both",
+            id="both",
         ),
         pytest.param(
             {},
             "Configure `credential` or a public `client_id` on the client.",
-            id="row-3-neither",
+            id="neither",
         ),
         pytest.param({"client_id": ""}, "`client_id` is empty.", id="empty-client_id"),
         pytest.param(
             {"credential": ExchangeOnlyCredential()},
             "ExchangeOnlyCredential does not provide client authentication",
-            id="row-23-no-client-authentication",
+            id="no-client-authentication",
         ),
         pytest.param(
             {"credential": WorkloadIdentity(lambda: "platform-token")},
@@ -351,7 +345,7 @@ async def test_row_2_public_client_id():
     ],
 )
 @pytest.mark.parametrize("operation", OPERATIONS)
-async def test_rows_3_and_23_client_authentication_misconfigured(operation, auth, message):
+async def test_client_authentication_misconfigured(operation, auth, message):
     transport = FakeTransport()
     clock = FakeClock()
 
@@ -363,7 +357,7 @@ async def test_rows_3_and_23_client_authentication_misconfigured(operation, auth
 
 
 @pytest.mark.parametrize("operation", OPERATIONS)
-async def test_row_3_checks_run_before_discovery(operation):
+async def test_checks_run_before_discovery(operation):
     transport = FakeTransport()
     client = AsyncClient(ISSUER, transport=transport, clock=FakeClock())
 
@@ -388,13 +382,13 @@ def metadata(**endpoints) -> AuthorizationServerMetadata:
             metadata(token_endpoint=TOKEN_ENDPOINT),
             f"Authorization server {ISSUER} does not advertise a "
             "device_authorization_endpoint",
-            id="row-4-no-device-endpoint",
+            id="no-device-endpoint",
         ),
         pytest.param(
             poll_once_op,
             metadata(device_authorization_endpoint=DEVICE_ENDPOINT),
             f"Authorization server {ISSUER} does not advertise a token_endpoint",
-            id="row-30-no-token-endpoint",
+            id="no-token-endpoint",
         ),
         pytest.param(
             request_op,
@@ -402,27 +396,27 @@ def metadata(**endpoints) -> AuthorizationServerMetadata:
             f"Authorization server {ISSUER} has a device_authorization_endpoint "
             "that is not an HTTPS URL or an HTTP URL on a loopback host: "
             "'http://zone.example.com/device'",
-            id="row-30-device-endpoint-not-loopback",
+            id="device-endpoint-not-loopback",
         ),
         pytest.param(
             poll_once_op,
             metadata(token_endpoint="http://zone.example.com/token"),
             f"Authorization server {ISSUER} has a token_endpoint that is not an "
             "HTTPS URL or an HTTP URL on a loopback host: 'http://zone.example.com/token'",
-            id="row-30-token-endpoint-not-loopback",
+            id="token-endpoint-not-loopback",
         ),
         pytest.param(
             poll_until_done_op,
             metadata(token_endpoint="http://zone.example.com/token"),
             f"Authorization server {ISSUER} has a token_endpoint that is not an "
             "HTTPS URL or an HTTP URL on a loopback host: 'http://zone.example.com/token'",
-            id="row-30-token-endpoint-not-loopback-poll-until-done",
+            id="token-endpoint-not-loopback-poll-until-done",
         ),
         pytest.param(
             poll_until_done_op,
             metadata(device_authorization_endpoint=DEVICE_ENDPOINT),
             f"Authorization server {ISSUER} does not advertise a token_endpoint",
-            id="row-30-no-token-endpoint-poll-until-done",
+            id="no-token-endpoint-poll-until-done",
         ),
         pytest.param(
             poll_until_done_op,
@@ -432,7 +426,7 @@ def metadata(**endpoints) -> AuthorizationServerMetadata:
             ),
             f"Authorization server {ISSUER} has a token_endpoint that is not an "
             "HTTPS URL or an HTTP URL on a loopback host: 'file:///etc/token'",
-            id="row-30-token-endpoint-not-http-poll-until-done",
+            id="token-endpoint-not-http-poll-until-done",
         ),
         pytest.param(
             request_op,
@@ -443,7 +437,7 @@ def metadata(**endpoints) -> AuthorizationServerMetadata:
             f"Authorization server {ISSUER} has a device_authorization_endpoint "
             "that is not an HTTPS URL or an HTTP URL on a loopback host: "
             "'ftp://zone.example.com/device'",
-            id="row-30-device-endpoint-not-http",
+            id="device-endpoint-not-http",
         ),
         pytest.param(
             poll_once_op,
@@ -453,7 +447,7 @@ def metadata(**endpoints) -> AuthorizationServerMetadata:
             ),
             f"Authorization server {ISSUER} has a token_endpoint that is not an "
             "HTTPS URL or an HTTP URL on a loopback host: '/oauth/token'",
-            id="row-30-token-endpoint-relative",
+            id="token-endpoint-relative",
         ),
         pytest.param(
             poll_once_op,
@@ -462,25 +456,25 @@ def metadata(**endpoints) -> AuthorizationServerMetadata:
             ),
             f"Authorization server {ISSUER} has a token_endpoint that is not an "
             "HTTPS URL or an HTTP URL on a loopback host: 'https://[bad'",
-            id="row-30-token-endpoint-does-not-parse",
+            id="token-endpoint-does-not-parse",
         ),
         pytest.param(
             request_op,
             metadata(token_endpoint=TOKEN_ENDPOINT, device_authorization_endpoint=123),
             f"Authorization server {ISSUER} has a device_authorization_endpoint "
             "that is not an HTTPS URL or an HTTP URL on a loopback host: 123",
-            id="row-30-device-endpoint-not-a-string",
+            id="device-endpoint-not-a-string",
         ),
         pytest.param(
             poll_once_op,
             metadata(token_endpoint=[TOKEN_ENDPOINT], device_authorization_endpoint=DEVICE_ENDPOINT),
             f"Authorization server {ISSUER} has a token_endpoint that is not an "
             f"HTTPS URL or an HTTP URL on a loopback host: ['{TOKEN_ENDPOINT}']",
-            id="row-30-token-endpoint-a-list",
+            id="token-endpoint-a-list",
         ),
     ],
 )
-async def test_rows_4_and_30_endpoint_missing_or_invalid(operation, bad_metadata, message):
+async def test_endpoint_missing_or_invalid(operation, bad_metadata, message):
     transport = FakeTransport()
     clock = FakeClock()
     credential = FakeCredential()
@@ -493,7 +487,7 @@ async def test_rows_4_and_30_endpoint_missing_or_invalid(operation, bad_metadata
     assert clock.sleeps == []
 
 
-async def test_row_30_request_checks_only_the_endpoint_it_sends_to():
+async def test_request_checks_only_the_endpoint_it_sends_to():
     transport = FakeTransport(device_response())
 
     result = await make_client(transport).request_device_authorization(
@@ -504,7 +498,7 @@ async def test_row_30_request_checks_only_the_endpoint_it_sends_to():
     assert result.device_code == "dc"
 
 
-async def test_row_4_discovered_metadata_without_device_endpoint():
+async def test_discovered_metadata_without_device_endpoint():
     transport = FakeTransport(
         respond(200, {"issuer": ISSUER, "token_endpoint": TOKEN_ENDPOINT})
     )
@@ -533,7 +527,7 @@ DISCOVERED = respond(
 )
 
 
-async def test_row_4_failed_endpoint_check_is_remembered_for_negative_ttl(monkeypatch):
+async def test_failed_endpoint_check_is_remembered_for_negative_ttl(monkeypatch):
     """Base spec, Metadata failures are not sticky: a deterministic failure is
     remembered for at most negative_ttl (60 seconds here), although the
     metadata itself is cached for discovery_ttl."""
@@ -594,7 +588,7 @@ async def test_transient_rediscovery_failure_keeps_cached_metadata(monkeypatch):
     assert [(r.method, r.url) for r in transport.requests][2:] == [("POST", TOKEN_ENDPOINT)]
 
 
-async def test_row_37_discovery_retry_after(monkeypatch):
+async def test_discovery_retry_after(monkeypatch):
     now = [1000.0]
     monkeypatch.setattr("keycardai.oauth._metadata_cache._now", lambda: now[0])
     transport = FakeTransport(
@@ -646,9 +640,9 @@ async def test_deterministic_rediscovery_failure_replaces_cached_metadata(monkey
 
 
 @pytest.mark.parametrize("operation", OPERATIONS)
-async def test_row_30_discovered_metadata_without_token_endpoint(operation):
+async def test_discovered_metadata_without_token_endpoint(operation):
     """Discovery on AsyncClient requires token_endpoint for every operation.
-    The error is a ConfigError, as row 30 requires, and a discovery failure."""
+    The error is a ConfigError, and a discovery failure."""
     transport = FakeTransport(
         respond(200, {"issuer": ISSUER, "device_authorization_endpoint": DEVICE_ENDPOINT})
     )
@@ -747,7 +741,7 @@ async def test_requests_send_the_configured_user_agent_and_custom_headers(operat
     ],
 )
 async def test_no_conventional_endpoint_without_discovery(operation, endpoint):
-    """The spec forbids a conventional path such as {issuer}/oauth/token."""
+    """Discovery does not fall back to a conventional path such as {issuer}/oauth/token."""
     transport = FakeTransport()
     client = make_client(transport)
 
@@ -759,7 +753,7 @@ async def test_no_conventional_endpoint_without_discovery(operation, endpoint):
     assert transport.requests == []
 
 
-async def test_row_5_interval_defaults_and_expires_at_from_clock():
+async def test_interval_defaults_and_expires_at_from_clock():
     clock = FakeClock()
     clock.current = T0 + timedelta(seconds=42)
     transport = FakeTransport(device_response(interval=None, expires_in=900))
@@ -779,7 +773,7 @@ async def test_row_5_interval_defaults_and_expires_at_from_clock():
     )
 
 
-async def test_row_38_device_code_is_left_out_of_printed_forms_and_kept_in_json():
+async def test_device_code_is_left_out_of_printed_forms_and_kept_in_json():
     value = authorization()
 
     assert "device_code" not in repr(value)
@@ -802,7 +796,7 @@ async def test_row_38_device_code_is_left_out_of_printed_forms_and_kept_in_json(
         pytest.param(
             device_response(user_code=None),
             "Device authorization response is missing user_code",
-            id="row-6-user_code",
+            id="user_code",
         ),
         pytest.param(
             device_response(device_code=None),
@@ -840,17 +834,17 @@ async def test_row_38_device_code_is_left_out_of_printed_forms_and_kept_in_json(
         pytest.param(
             device_response(interval=0),
             "Device authorization response has an invalid interval",
-            id="row-25-zero",
+            id="zero",
         ),
         pytest.param(
             device_response(interval=-1),
             "Device authorization response has an invalid interval",
-            id="row-25-negative",
+            id="negative",
         ),
         pytest.param(
             device_response(interval="5"),
             "Device authorization response has an invalid interval",
-            id="row-25-string",
+            id="string",
         ),
         pytest.param(
             device_response(interval=1.5),
@@ -875,7 +869,7 @@ async def test_row_38_device_code_is_left_out_of_printed_forms_and_kept_in_json(
         ),
     ],
 )
-async def test_rows_6_and_25_malformed_device_authorization_response(response, description):
+async def test_malformed_device_authorization_response(response, description):
     transport = FakeTransport(response)
 
     with pytest.raises(DeviceAuthorizationError) as exc:
@@ -923,7 +917,7 @@ ERROR_RESPONSES = [
         503,
         "access_denied",
         True,
-        id="row-29-503-with-permanent-code",
+        id="503-with-permanent-code",
     ),
     pytest.param(
         respond(429, {"error": "invalid_grant"}),
@@ -945,7 +939,7 @@ ERROR_RESPONSES = [
         200,
         "invalid_response",
         True,
-        id="row-31-200-body-does-not-decode",
+        id="200-body-does-not-decode",
     ),
     pytest.param(
         undecodable(503), OAuthHttpError, 503, None, True, id="503-body-does-not-decode"
@@ -1033,7 +1027,7 @@ async def test_error_responses(operation, response, error_type, status, code, re
 # Poll once
 
 
-async def test_row_7_poll_once():
+async def test_poll_once():
     transport = FakeTransport(respond(200, TOKEN_BODY))
     credential = FakeCredential()
 
@@ -1192,7 +1186,7 @@ async def test_credential_error_propagates_unchanged(operation, response, error)
     assert transport.requests == []
 
 
-async def test_row_22_web_identity_signs_a_new_assertion_per_request(tmp_path):
+async def test_web_identity_signs_a_new_assertion_per_request(tmp_path):
     credential = WebIdentity(
         server_name="device", storage_dir=str(tmp_path), client_id="registered-client"
     )
@@ -1217,7 +1211,7 @@ async def test_row_22_web_identity_signs_a_new_assertion_per_request(tmp_path):
 
 
 @pytest.mark.parametrize("wait_for_token", [True, False])
-async def test_row_22_client_binds_web_identity(tmp_path, wait_for_token):
+async def test_client_binds_web_identity(tmp_path, wait_for_token):
     credential = WebIdentity(
         server_name="device", storage_dir=str(tmp_path), client_id="registered-client"
     )
@@ -1244,7 +1238,7 @@ async def test_row_22_client_binds_web_identity(tmp_path, wait_for_token):
 
 
 @pytest.mark.parametrize("wait_for_token", [True, False])
-async def test_row_2_client_binds_public_client_id(wait_for_token):
+async def test_client_binds_public_client_id(wait_for_token):
     transport = FakeTransport(
         device_response(), respond(400, PENDING), respond(200, TOKEN_BODY)
     )
@@ -1267,7 +1261,7 @@ async def test_row_2_client_binds_public_client_id(wait_for_token):
 
 
 @pytest.mark.parametrize("name", ["credential", "client_id"])
-async def test_row_3_per_call_authentication_warns(name):
+async def test_per_call_authentication_warns(name):
     value = FakeCredential() if name == "credential" else "public-app"
     transport = FakeTransport(device_response(), respond(200, TOKEN_BODY))
     client = make_client(transport)
@@ -1286,7 +1280,7 @@ async def test_row_3_per_call_authentication_warns(name):
         await client.poll_device_token(auth, metadata=METADATA, **{name: value})
 
 
-async def test_row_24_multi_resource_token_is_not_associated_with_a_resource():
+async def test_multi_resource_token_is_not_associated_with_a_resource():
     body = {**TOKEN_BODY, "resource": "https://a.example.com"}
     transport = FakeTransport(device_response(), respond(200, body))
     client = make_client(transport)
@@ -1313,7 +1307,7 @@ def wait(client: AsyncClient, auth: DeviceAuthorization | None = None, **kwargs)
     return client.wait_for_device_token(auth or authorization(), **kwargs)
 
 
-async def test_row_8_pending_twice_then_token():
+async def test_pending_twice_then_token():
     transport = FakeTransport(
         respond(400, PENDING), respond(400, PENDING), respond(200, TOKEN_BODY)
     )
@@ -1341,7 +1335,7 @@ async def test_row_8_pending_twice_then_token():
 @pytest.mark.parametrize(
     ("responses", "sleeps"),
     [
-        pytest.param([SLOW_DOWN, PENDING], [5, 10, 10], id="row-9-slow_down-then-pending"),
+        pytest.param([SLOW_DOWN, PENDING], [5, 10, 10], id="slow_down-then-pending"),
         pytest.param([SLOW_DOWN, SLOW_DOWN], [5, 10, 15], id="two-slow_down-in-a-row"),
         pytest.param(
             [SLOW_DOWN, PENDING, SLOW_DOWN, PENDING],
@@ -1350,7 +1344,7 @@ async def test_row_8_pending_twice_then_token():
         ),
     ],
 )
-async def test_row_9_slow_down_adds_five_seconds_for_every_later_poll(responses, sleeps):
+async def test_slow_down_adds_five_seconds_for_every_later_poll(responses, sleeps):
     transport = FakeTransport(
         *[respond(400, body) for body in responses], respond(200, TOKEN_BODY)
     )
@@ -1365,11 +1359,11 @@ async def test_row_9_slow_down_adds_five_seconds_for_every_later_poll(responses,
 @pytest.mark.parametrize(
     ("expires_in", "polls"),
     [
-        pytest.param(10, 2, id="row-11-poll-at-expires_at-is-sent"),
-        pytest.param(9, 1, id="row-11-poll-after-expires_at-is-not-sent"),
+        pytest.param(10, 2, id="poll-at-expires_at-is-sent"),
+        pytest.param(9, 1, id="poll-after-expires_at-is-not-sent"),
     ],
 )
-async def test_row_11_expiry_boundary(expires_in, polls):
+async def test_expiry_boundary(expires_in, polls):
     transport = FakeTransport(*[respond(400, PENDING)] * polls)
     clock = FakeClock()
 
@@ -1389,7 +1383,7 @@ class SuspendingClock(FakeClock):
         self.current += timedelta(seconds=600)
 
 
-async def test_row_11_expiry_is_checked_again_after_the_wait():
+async def test_expiry_is_checked_again_after_the_wait():
     transport = FakeTransport()
     clock = SuspendingClock()
 
@@ -1407,13 +1401,13 @@ async def test_row_11_expiry_is_checked_again_after_the_wait():
 @pytest.mark.parametrize(
     "code",
     [
-        pytest.param("access_denied", id="row-10-access_denied"),
-        pytest.param("expired_token", id="row-12-expired_token"),
-        pytest.param("invalid_grant", id="row-12-invalid_grant"),
+        pytest.param("access_denied", id="access_denied"),
+        pytest.param("expired_token", id="expired_token"),
+        pytest.param("invalid_grant", id="invalid_grant"),
         pytest.param("invalid_client", id="invalid_client"),
     ],
 )
-async def test_rows_10_and_12_terminal_oauth_error_stops_the_loop(code):
+async def test_terminal_oauth_error_stops_the_loop(code):
     transport = FakeTransport(respond(400, PENDING), respond(400, {"error": code}))
 
     with pytest.raises(DeviceAuthorizationError) as exc:
@@ -1425,7 +1419,7 @@ async def test_rows_10_and_12_terminal_oauth_error_stops_the_loop(code):
     assert len(transport.requests) == 2
 
 
-async def test_row_11_clock_passes_expires_at_while_pending():
+async def test_clock_passes_expires_at_while_pending():
     transport = FakeTransport(respond(400, PENDING), respond(400, PENDING))
     clock = FakeClock()
 
@@ -1448,22 +1442,22 @@ def network_failure() -> NetworkError:
 @pytest.mark.parametrize(
     ("failure", "cause_type", "status", "interval"),
     [
-        pytest.param(network_failure(), NetworkError, None, 10, id="row-13-network"),
-        pytest.param(respond(503, b"unavailable"), OAuthHttpError, 503, 5, id="row-13-5xx"),
-        pytest.param(respond(429, b"slow"), OAuthHttpError, 429, 5, id="row-17-429"),
+        pytest.param(network_failure(), NetworkError, None, 10, id="network"),
+        pytest.param(respond(503, b"unavailable"), OAuthHttpError, 503, 5, id="5xx"),
+        pytest.param(respond(429, b"slow"), OAuthHttpError, 429, 5, id="429"),
         pytest.param(
             respond(503, {"error": "temporarily_unavailable"}),
             DeviceAuthorizationError,
             503,
             5,
-            id="row-26-503-with-oauth-body",
+            id="503-with-oauth-body",
         ),
         pytest.param(
             respond(503, {"error": "access_denied"}),
             DeviceAuthorizationError,
             503,
             5,
-            id="row-29-503-with-permanent-code",
+            id="503-with-permanent-code",
         ),
         pytest.param(
             respond(429, {"error": "invalid_grant"}),
@@ -1472,7 +1466,7 @@ def network_failure() -> NetworkError:
             5,
             id="429-with-invalid_grant",
         ),
-        pytest.param(undecodable(503), OAuthHttpError, 503, 5, id="row-32-503-not-gzip"),
+        pytest.param(undecodable(503), OAuthHttpError, 503, 5, id="503-not-gzip"),
     ],
 )
 async def test_rows_13_17_26_29_32_failure_stops_with_interval(
@@ -1508,7 +1502,7 @@ async def test_slow_down_then_5xx_reports_the_raised_interval_not_doubled():
     assert exc.value.interval == 5 + 5
 
 
-async def test_row_13_network_error_then_5xx_on_a_second_call():
+async def test_network_error_then_5xx_on_a_second_call():
     transport = FakeTransport(network_failure(), respond(503, b"unavailable"))
     client = make_client(transport)
 
@@ -1534,7 +1528,7 @@ async def test_row_13_network_error_then_5xx_on_a_second_call():
             DeviceAuthorizationError,
             200,
             "invalid_response",
-            id="row-31-200-not-gzip",
+            id="200-not-gzip",
         ),
         pytest.param(
             respond(200, b"<html>"),
@@ -1545,7 +1539,7 @@ async def test_row_13_network_error_then_5xx_on_a_second_call():
         ),
     ],
 )
-async def test_row_31_other_failures_return_as_is(response, error_type, status, code):
+async def test_other_failures_return_as_is(response, error_type, status, code):
     transport = FakeTransport(response)
 
     with pytest.raises(error_type) as exc:
@@ -1557,7 +1551,7 @@ async def test_row_31_other_failures_return_as_is(response, error_type, status, 
     assert len(transport.requests) == 1
 
 
-async def test_row_14_cancelled_during_wait():
+async def test_cancelled_during_wait():
     block = asyncio.Event()
     transport = FakeTransport(respond(200, TOKEN_BODY))
     clock = FakeClock(block=block)
@@ -1573,7 +1567,7 @@ async def test_row_14_cancelled_during_wait():
     assert transport.requests == []
 
 
-async def test_row_15_persisted_authorization():
+async def test_persisted_authorization():
     original = authorization()
     original.device_code = "persisted-device-code"
     restored = DeviceAuthorization.model_validate_json(original.model_dump_json())
@@ -1585,7 +1579,7 @@ async def test_row_15_persisted_authorization():
     assert form(transport.requests[0])["device_code"] == ["persisted-device-code"]
 
 
-async def test_row_16_slow_down_then_network_error():
+async def test_slow_down_then_network_error():
     failure = network_failure()
     transport = FakeTransport(respond(400, SLOW_DOWN), failure)
 
@@ -1597,7 +1591,7 @@ async def test_row_16_slow_down_then_network_error():
     assert exc.value.__cause__ is failure
 
 
-async def test_row_18_resume_with_the_reported_interval():
+async def test_resume_with_the_reported_interval():
     transport = FakeTransport(respond(400, SLOW_DOWN), network_failure())
     clock = FakeClock()
     client = make_client(transport, clock)
@@ -1618,7 +1612,7 @@ async def test_row_18_resume_with_the_reported_interval():
             authorization(),
             3,
             "interval 3 is below the device authorization interval 5",
-            id="row-19",
+            id="shorter-than-default-interval",
         ),
         pytest.param(authorization(), 7.5, "interval 7.5 is not an integer", id="float"),
         pytest.param(authorization(), "10", "interval '10' is not an integer", id="string"),
@@ -1636,7 +1630,7 @@ async def test_row_18_resume_with_the_reported_interval():
         ),
     ],
 )
-async def test_row_19_interval_misconfigured(auth, interval, message):
+async def test_interval_misconfigured(auth, interval, message):
     transport = FakeTransport()
     clock = FakeClock()
 
@@ -1647,7 +1641,7 @@ async def test_row_19_interval_misconfigured(auth, interval, message):
     assert clock.sleeps == []
 
 
-async def test_row_19_interval_equal_to_the_authorization_interval():
+async def test_interval_equal_to_the_authorization_interval():
     transport = FakeTransport(respond(200, TOKEN_BODY))
     clock = FakeClock()
 
@@ -1667,7 +1661,7 @@ async def test_empty_device_code_is_a_config_error():
     assert transport.requests == []
 
 
-async def test_row_20_cancelled_while_a_poll_is_in_flight():
+async def test_cancelled_while_a_poll_is_in_flight():
     block = asyncio.Event()
     transport = FakeTransport(respond(400, PENDING), respond(200, TOKEN_BODY), block=block)
     credential = FakeCredential()
@@ -1705,7 +1699,7 @@ class BlockingCredential(FakeCredential):
 # asyncio.wait_for on Python 3.11 returns the result then, and the
 # loop polls again (CPython gh-86296). The cancellation must win.
 @pytest.mark.parametrize("blocked", ["credential", "request"])
-async def test_row_20_cancelled_as_the_bounded_call_finishes(blocked):
+async def test_cancelled_as_the_bounded_call_finishes(blocked):
     block = asyncio.Event()
     credential = BlockingCredential(block) if blocked == "credential" else FakeCredential()
     transport = FakeTransport(
@@ -1730,7 +1724,7 @@ async def test_row_20_cancelled_as_the_bounded_call_finishes(blocked):
     assert len(transport.requests) <= 1
 
 
-async def test_row_21_interval_longer_than_time_left():
+async def test_interval_longer_than_time_left():
     transport = FakeTransport()
     clock = FakeClock()
 
@@ -1745,7 +1739,7 @@ async def test_row_21_interval_longer_than_time_left():
     assert clock.sleeps == []
 
 
-async def test_row_22_one_flow_with_poll_until_done(tmp_path):
+async def test_one_flow_with_poll_until_done(tmp_path):
     credential = WebIdentity(
         server_name="device", storage_dir=str(tmp_path), client_id="registered-client"
     )
@@ -1784,20 +1778,20 @@ class FailingCredential(FakeCredential):
     [
         pytest.param(
             WorkloadIdentityRuntimeError("token source failed", source="custom"),
-            id="row-27-source-error",
+            id="source-error",
         ),
-        pytest.param(ConfigError("no zone"), id="row-27-config-error"),
+        pytest.param(ConfigError("no zone"), id="config-error"),
         pytest.param(
             NetworkError(cause=httpx.ConnectError("refused"), retriable=False),
-            id="row-27-network-error-from-the-credential",
+            id="network-error-from-the-credential",
         ),
         pytest.param(
             TimeoutError("token source timed out"),
-            id="row-27-timeout-error-from-the-credential",
+            id="timeout-error-from-the-credential",
         ),
     ],
 )
-async def test_row_27_credential_failure_returns_as_is(error):
+async def test_credential_failure_returns_as_is(error):
     transport = FakeTransport(respond(400, PENDING))
     credential = FailingCredential(error)
 
@@ -1825,13 +1819,13 @@ async def test_credential_that_outlasts_the_timeout_is_a_network_error():
 @pytest.mark.parametrize(
     ("deadline", "expected"),
     [
-        pytest.param(30.0, DevicePollError, id="row-28-longer-deadline"),
+        pytest.param(30.0, DevicePollError, id="longer-deadline"),
         # A caller deadline shorter than the request timeout ends the loop
         # with the caller's own TimeoutError, not a DevicePollError.
         pytest.param(0.05, asyncio.TimeoutError, id="shorter-deadline"),
     ],
 )
-async def test_row_28_request_timeout_holds_under_a_longer_caller_deadline(deadline, expected):
+async def test_request_timeout_holds_under_a_longer_caller_deadline(deadline, expected):
     # A local server that accepts each connection and never answers. The
     # client's real httpx transport has a 0.2 second request timeout, so the
     # poll ends at 0.2 seconds whatever the caller's deadline.
@@ -1885,7 +1879,7 @@ class CancelAtWaitEnd(FakeClock):
         task.cancel()
 
 
-async def test_row_33_cancelled_when_the_wait_ends():
+async def test_cancelled_when_the_wait_ends():
     transport = FakeTransport(respond(200, TOKEN_BODY))
     clock = CancelAtWaitEnd()
     credential = FakeCredential()
@@ -1902,7 +1896,7 @@ async def test_row_33_cancelled_when_the_wait_ends():
     assert transport.requests == []
 
 
-# Row 35: the client's issuer selects the zone when metadata is supplied.
+# The client's issuer selects the zone when metadata is supplied.
 
 
 def success_response(operation) -> HttpResponse:
@@ -1919,7 +1913,7 @@ def success_response(operation) -> HttpResponse:
         pytest.param(ISSUER, f"{ISSUER}/", id="slash-on-metadata-issuer"),
     ],
 )
-async def test_row_35_matching_metadata_issuer_authenticates_with_client_issuer(
+async def test_matching_metadata_issuer_authenticates_with_client_issuer(
     operation, client_issuer, metadata_issuer
 ):
     transport = FakeTransport(success_response(operation))
@@ -1944,7 +1938,7 @@ async def test_row_35_matching_metadata_issuer_authenticates_with_client_issuer(
 
 
 @pytest.mark.parametrize("operation", OPERATIONS)
-async def test_row_35_metadata_for_another_zone_is_a_configuration_error(operation):
+async def test_metadata_for_another_zone_is_a_configuration_error(operation):
     transport = FakeTransport()
     credential = FakeCredential()
 
@@ -1966,7 +1960,7 @@ async def test_row_35_metadata_for_another_zone_is_a_configuration_error(operati
 
 
 @pytest.mark.parametrize("status,retryable", [(200, True), (400, False), (429, True), (503, True)])
-async def test_row_36_poll_once_oversized_body(status, retryable):
+async def test_poll_once_oversized_body(status, retryable):
     transport = FakeTransport(
         ResponseBodyTooLargeError(status_code=status, operation="POST /token")
     )
@@ -1983,7 +1977,7 @@ async def test_row_36_poll_once_oversized_body(status, retryable):
 
 
 @pytest.mark.parametrize("status,retryable", [(200, True), (400, False)])
-async def test_row_36_poll_until_done_oversized_body_direct(status, retryable):
+async def test_poll_until_done_oversized_body_direct(status, retryable):
     transport = FakeTransport(
         respond(400, SLOW_DOWN),
         ResponseBodyTooLargeError(status_code=status, operation="POST /token"),
@@ -2000,7 +1994,7 @@ async def test_row_36_poll_until_done_oversized_body_direct(status, retryable):
 
 
 @pytest.mark.parametrize("status", [429, 503])
-async def test_row_36_poll_until_done_oversized_body_transient_polling_error(status):
+async def test_poll_until_done_oversized_body_transient_polling_error(status):
     transport = FakeTransport(
         respond(400, SLOW_DOWN),
         ResponseBodyTooLargeError(status_code=status, operation="POST /token"),

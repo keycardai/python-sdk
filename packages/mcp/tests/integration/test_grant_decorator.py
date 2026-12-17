@@ -121,7 +121,7 @@ class TestGrantDecoratorExecution:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "reason", [None, pytest.param("policy_denied", id="row_5a")],
+        "reason", [None, pytest.param("policy_denied", id="policy-denied")],
     )
     async def test_grant_decorator_token_exchange_failure_with_injected_client(
         self, auth_provider_config, reason

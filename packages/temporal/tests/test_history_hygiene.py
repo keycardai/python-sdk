@@ -357,7 +357,7 @@ async def test_grant_configuration_error_fails_fast_when_listed_non_retryable(
     assert attempts == 1
 
 
-# --- spec row 59: the provider's context matches the running activity ---
+# --- spec the provider's context matches the running activity ---
 
 seen_context: list[tuple[kt.SubjectTokenContext, dict]] = []
 
@@ -454,11 +454,11 @@ class BackgroundWorkflow:
         )
 
 
-async def test_row_62_provider_token_is_exchanged(temporal_env, monkeypatch):
+async def test_provider_token_is_exchanged(temporal_env, monkeypatch):
     await assert_background_session_provider(temporal_env, monkeypatch, False)
 
 
-async def test_row_63_provider_failure_is_not_retried(temporal_env, monkeypatch):
+async def test_provider_failure_is_not_retried(temporal_env, monkeypatch):
     await assert_background_session_provider(temporal_env, monkeypatch, True)
 
 
