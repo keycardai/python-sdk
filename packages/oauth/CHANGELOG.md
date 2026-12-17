@@ -739,8 +739,8 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 ## 0.23.0-keycardai-oauth (2026-08-24)
 
 
-- feat(keycardai-oauth): stateless web-app authorization-code flow (spec #46) (#233)
-- * feat(keycardai-oauth): add stateless web-app authorization-code flow (spec #46)
+- feat(keycardai-oauth): stateless web-app authorization-code flow (#233)
+- * feat(keycardai-oauth): add stateless web-app authorization-code flow
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
 - * fix(keycardai-oauth): harden stateless web authorization flow
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
@@ -1002,7 +1002,7 @@ unspecified).
 
 
 - feat(keycardai-oauth): converge JWKS caching to spec (discovery TTL, fetch timeout, inflight de-dup) (#143)
-- Converges TokenVerifier JWKS caching to specs/jwt-jwks/jwks-caching.md (ECO-35):
+- Updates TokenVerifier JWKS caching and key resolution (ECO-35):
 - - discovery_ttl knob (default 1h): the discovered jwks_uri is cached with a
   TTL and re-discovered after expiry, not for the verifier lifetime.
 - fetch_timeout knob (default 10s): bounds discovery and JWKS fetches;
