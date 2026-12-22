@@ -156,7 +156,7 @@ class TestAuthProviderJWTVerifier:
         return caller
 
     @pytest.mark.asyncio
-    async def test_row_4a_list_audience_and_nested_actor(
+    async def test_list_audience_and_nested_actor(
         self, monkeypatch, auth_provider_config, mock_client_factory
     ):
         aud = ["http://localhost:8000/mcp", "resource-b"]
@@ -170,7 +170,7 @@ class TestAuthProviderJWTVerifier:
         assert caller.claims["act"] == act
 
     @pytest.mark.asyncio
-    async def test_row_4b_string_audience_without_actor(
+    async def test_string_audience_without_actor(
         self, monkeypatch, auth_provider_config, mock_client_factory
     ):
         caller = await self._verify_caller(

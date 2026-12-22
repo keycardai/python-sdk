@@ -6,8 +6,6 @@ applies the plan to a copy of the request, as the last step before the base
 transport sends it. httpx's request log line, ``response.request`` and the
 request on an httpx exception never hold a placed value.
 
-Spec: keycard-sdk-spec ``specs/delegated-access/access-context.md``, Sending
-requests, and ``specs/oauth-client/credential-placement.md``.
 """
 
 from __future__ import annotations

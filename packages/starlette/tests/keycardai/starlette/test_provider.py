@@ -308,7 +308,7 @@ class TestAuthProviderInstall:
 
 
 @pytest.mark.parametrize("opt_in", [True, False])
-def test_row_6_provider_algorithm_allowlist(monkeypatch, opt_in):
+def test_provider_algorithm_allowlist(monkeypatch, opt_in):
     vector_path = Path(__file__).parents[4] / (
         "oauth/tests/keycardai/oauth/server/ml-dsa.json"
     )
@@ -453,7 +453,7 @@ class TestKeycardAuthBackend:
 
     @pytest.mark.asyncio
     async def test_valid_keycard_token_populates_identity_claims(self):
-        """Spec row 4: the auth context exposes client_id, sub, sub_profile, keycard_app_id."""
+        """The auth context exposes client_id, sub, sub_profile, keycard_app_id."""
         backend = KeycardAuthBackend(
             _stub_verifier(
                 client_id="cred-123",
@@ -522,7 +522,7 @@ class TestKeycardAuthBackend:
         return caller
 
     @pytest.mark.asyncio
-    async def test_row_4a_list_audience_and_nested_actor(self, monkeypatch):
+    async def test_list_audience_and_nested_actor(self, monkeypatch):
         act = {"sub": "actor", "act": {"sub": "previous-actor"}}
 
         caller = await self._authenticate_caller(
@@ -533,7 +533,7 @@ class TestKeycardAuthBackend:
         assert caller.act == act
 
     @pytest.mark.asyncio
-    async def test_row_4b_string_audience_without_actor(self, monkeypatch):
+    async def test_string_audience_without_actor(self, monkeypatch):
         caller = await self._authenticate_caller(monkeypatch, "resource-a", None)
 
         assert caller.aud == ["resource-a"]

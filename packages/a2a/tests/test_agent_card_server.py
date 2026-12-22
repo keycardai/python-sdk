@@ -267,12 +267,12 @@ class TestKeycardServerCallContextBuilder:
         )
         return KeycardServerCallContextBuilder().build(self._make_request(user=user))
 
-    def test_row_20_uses_verified_subject(self):
+    def test_uses_verified_subject(self):
         context = self._build_for_subject("user-a")
         assert context.user.is_authenticated
         assert context.user.user_name == '["sub","https://zone-a.example/","user-a"]'
 
-    def test_row_20_preserves_unicode_and_json_escapes(self):
+    def test_preserves_unicode_and_json_escapes(self):
         context = self._build_for_subject('é"\\\n🚀')
         assert context.user.user_name == r'["sub","https://zone-a.example/","é\"\\\n🚀"]'
 
@@ -280,7 +280,7 @@ class TestKeycardServerCallContextBuilder:
     @pytest.mark.parametrize(
         "act", [{"sub": "agent-a"}, {"sub": "agent-b", "act": {"sub": "agent-a"}}]
     )
-    async def test_row_21_actor_does_not_change_owner(self, act):
+    async def test_actor_does_not_change_owner(self, act):
         claims = {"sub": "user-a", "client_id": "agent-a-client", "act": act}
         token = make_test_access_token(**claims)
         access_token = AccessToken(
@@ -305,12 +305,12 @@ class TestKeycardServerCallContextBuilder:
             ("", '["client_id","https://zone-a.example/","agent-a-client"]'),
         ],
     )
-    def test_row_22_distinguishes_subject_from_client_id_fallback(self, sub, expected):
+    def test_distinguishes_subject_from_client_id_fallback(self, sub, expected):
         context = self._build_for_subject(sub, client_id="agent-a-client")
         assert context.user.user_name == expected
 
     @pytest.mark.asyncio
-    async def test_row_23_separates_task_ownership_on_the_same_oauth_client(
+    async def test_separates_task_ownership_on_the_same_oauth_client(
         self, service_config
     ):
         from tests._helpers import NoopAgentExecutor
@@ -341,7 +341,7 @@ class TestKeycardServerCallContextBuilder:
             await handler.on_get_task(params, other_user)
 
     @pytest.mark.asyncio
-    async def test_row_24_separates_matching_subjects_across_issuers(self, service_config):
+    async def test_separates_matching_subjects_across_issuers(self, service_config):
         from tests._helpers import NoopAgentExecutor
 
         user_a = self._build_for_subject("user-a")

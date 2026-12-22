@@ -957,7 +957,7 @@ class TestTokenVerifierCacheKnobs:
 class TestTokenVerifierMissingAudienceWarning:
     """Construction without an audience warns exactly once; with one, not at all."""
 
-    def test_row_8e_explicit_empty_audience_raises_at_construction(self):
+    def test_explicit_empty_audience_raises_at_construction(self):
         with pytest.raises(VerifierConfigError, match="audience"):
             TokenVerifier(issuer="https://example.com", audience=[])
 
@@ -1105,7 +1105,7 @@ class TestZoneJwksUri:
 
 
 class TestZoneIdValidation:
-    """Row 4 of specs/multi-zone-and-ops/multi-zone-support.md."""
+    """Verified tokens retain audiences and actor claims."""
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("enable_multi_zone", [False, True])
@@ -1154,7 +1154,7 @@ class TestZoneIdValidation:
     @pytest.mark.parametrize(
         "encoded_zone", ["a%23b", "a%2Fb", "a%40b", "a%3Ab", "team%2Eeu"]
     )
-    async def test_row_4_invalid_zone_id_makes_no_requests(
+    async def test_invalid_zone_id_makes_no_requests(
         self, monkeypatch, enable_multi_zone, encoded_zone
     ):
         issuer = "https://example.com"
@@ -1185,7 +1185,7 @@ class TestZoneIdValidation:
                     await verifier.verify_token_for_zone("token", unquote(encoded_zone))
         handle_request.assert_not_called()
 
-    def test_row_4_url_helpers_reject_invalid_zone_id(self):
+    def test_url_helpers_reject_invalid_zone_id(self):
         issuer = "https://example.com"
         verifier = TokenVerifier(issuer=issuer, audience=issuer)
         with pytest.raises(InvalidTokenError, match="Invalid zone ID"):
@@ -1314,7 +1314,7 @@ async def test_issuers_with_the_same_kid_only_use_their_own_keys(
 
 
 class TestJwksRefetchCooldown:
-    """Rows 14 to 19 of the JWKS caching spec: the per-jwks_uri key set and
+    """The per-jwks_uri key set and
     the unknown-kid refetch cooldown (SDK-93, typescript-sdk #309)."""
 
     JWKS_URI = "https://example.com/.well-known/jwks.json"
@@ -1432,7 +1432,7 @@ class TestJwksRefetchCooldown:
 
 
 class TestJwksUnsupportedKeyTypes:
-    """Rows 21 to 23a of the JWKS caching spec (spec-version 7): entries the SDK
+    """Entries the SDK
     cannot use are skipped when the set is read and never fail the fetch, and a
     kid that names only a skipped entry is key-not-found (SDK-190)."""
 
@@ -1468,7 +1468,7 @@ class TestJwksUnsupportedKeyTypes:
         return fetch_jwks, calls
 
     @pytest.mark.asyncio
-    async def test_row_21_rsa_key_beside_akp_key_is_found(self):
+    async def test_rsa_key_beside_akp_key_is_found(self):
         key, k1 = self._rsa("k1")
         fetch_jwks, calls = self._fetch([k1, self.AKP_K2])
         verifier = self._verifier()
@@ -1478,7 +1478,7 @@ class TestJwksUnsupportedKeyTypes:
         assert len(calls) == 1
 
     @pytest.mark.asyncio
-    async def test_row_22_akp_kid_is_key_not_found(self):
+    async def test_akp_kid_is_key_not_found(self):
         from keycardai.oauth.exceptions import JWKSKeyNotFoundError
 
         _, k1 = self._rsa("k1")
@@ -1492,7 +1492,7 @@ class TestJwksUnsupportedKeyTypes:
         assert len(calls) == 1
 
     @pytest.mark.asyncio
-    async def test_row_22_token_naming_akp_kid_is_key_not_found(self):
+    async def test_token_naming_akp_kid_is_key_not_found(self):
         from keycardai.oauth.exceptions import JWKSKeyNotFoundError
 
         key, k1 = self._rsa("k1")
@@ -1518,7 +1518,7 @@ class TestJwksUnsupportedKeyTypes:
                 await verifier.verify_token(token)
 
     @pytest.mark.asyncio
-    async def test_row_23_unusable_entries_do_not_hide_rsa_key(self):
+    async def test_unusable_entries_do_not_hide_rsa_key(self):
         from joserfc.jwk import OKPKey
 
         from keycardai.oauth.exceptions import JWKSKeyNotFoundError
@@ -1540,7 +1540,7 @@ class TestJwksUnsupportedKeyTypes:
         assert len(calls) == 1
 
     @pytest.mark.asyncio
-    async def test_row_23a_unusable_entry_does_not_hide_rsa_key_with_same_kid(self):
+    async def test_unusable_entry_does_not_hide_rsa_key_with_same_kid(self):
         key, k1 = self._rsa("k1")
         fetch_jwks, calls = self._fetch([{**self.AKP_K2, "kid": "k1"}, k1])
         verifier = self._verifier()
@@ -1550,7 +1550,7 @@ class TestJwksUnsupportedKeyTypes:
         assert calls == [self.JWKS_URI]
 
     @pytest.mark.asyncio
-    async def test_row_23a_key_type_matches_token_algorithm_for_shared_kid(self):
+    async def test_key_type_matches_token_algorithm_for_shared_kid(self):
         rsa, k1 = self._rsa("k1")
         ec = ECKey.generate_key("P-256")
         ec_jwk = {**ec.as_dict(private=False), "kid": "k1"}
@@ -1573,7 +1573,7 @@ class TestJwksUnsupportedKeyTypes:
         assert calls == [self.JWKS_URI]
 
     @pytest.mark.asyncio
-    async def test_row_23a_malformed_rsa_modulus_does_not_hide_rsa_key(self):
+    async def test_malformed_rsa_modulus_does_not_hide_rsa_key(self):
         key, k1 = self._rsa("k1")
         fetch_jwks, calls = self._fetch([{**k1, "n": "a"}, k1])
         verifier = self._verifier()

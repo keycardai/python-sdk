@@ -371,19 +371,19 @@ def assert_background_sign_in_payload(background: bool | None, expired: bool) ->
 
 
 @pytest.mark.parametrize("expired", [False, True])
-def test_row_69_background_sign_in_payload(expired: bool) -> None:
+def test_background_sign_in_payload(expired: bool) -> None:
     assert_background_sign_in_payload(True, expired)
 
 
 @pytest.mark.parametrize("background", [False, None])
 @pytest.mark.parametrize("expired", [False, True])
-def test_row_70_sign_in_payload_omits_background(
+def test_sign_in_payload_omits_background(
     background: bool | None, expired: bool
 ) -> None:
     assert_background_sign_in_payload(background, expired)
 
 
-def test_row_71_background_does_not_change_error_or_consent_routing() -> None:
+def test_background_does_not_change_error_or_consent_routing() -> None:
     stub = StubExchangeClient()
     result = build_agent(stub, background=True).invoke(PROMPT)
     assert not result.get("__interrupt__")
@@ -406,7 +406,7 @@ def test_row_71_background_does_not_change_error_or_consent_routing() -> None:
     assert "background" not in payload
 
 
-def test_row_72_background_sign_in_on_follow_up_call() -> None:
+def test_background_sign_in_on_follow_up_call() -> None:
     stub = StubExchangeClient()
     agent = build_agent(
         stub, model_turns=2, sign_in_url="https://zone/sign-in", background=True
@@ -703,7 +703,7 @@ def test_sign_in_falls_back_to_tool_output_without_a_checkpointer() -> None:
 
 
 @pytest.mark.parametrize("expired", [False, True])
-def test_row_69_background_sign_in_fallback(expired: bool) -> None:
+def test_background_sign_in_fallback(expired: bool) -> None:
     identity = _expired_identity(StubExchangeClient()) if expired else None
     url = {"sign_in_url": SIGN_IN_URL}
     default = fallback_agent(StubExchangeClient(), **url).invoke(

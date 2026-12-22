@@ -1,4 +1,4 @@
-"""Unit rows 12, 12a, 12b and 12c from specs/base.md."""
+"""Authorization server URL validation and redirect handling."""
 
 import inspect
 import json
@@ -155,7 +155,7 @@ def operation(request):
     return run, endpoint
 
 
-async def test_row_12_operations_reject_plaintext_issuer(operation):
+async def test_operations_reject_plaintext_issuer(operation):
     run, _ = operation
     wire = Wire(PLAINTEXT)
     with pytest.raises(ConfigError, match="^The issuer must be an HTTPS URL"):
@@ -163,7 +163,7 @@ async def test_row_12_operations_reject_plaintext_issuer(operation):
     assert wire.requests == []
 
 
-async def test_row_12_userinfo_rejects_plaintext_issuer_in_supplied_metadata():
+async def test_userinfo_rejects_plaintext_issuer_in_supplied_metadata():
     wire = Wire(HTTPS)
     metadata = AuthorizationServerMetadata(
         issuer=PLAINTEXT, userinfo_endpoint=HTTPS + "/userinfo"
@@ -174,7 +174,7 @@ async def test_row_12_userinfo_rejects_plaintext_issuer_in_supplied_metadata():
     assert wire.requests == []
 
 
-async def test_row_12a_operations_reject_plaintext_endpoint(operation):
+async def test_operations_reject_plaintext_endpoint(operation):
     run, endpoint = operation
     if endpoint is None:
         pytest.skip("Discovery uses the issuer, not an advertised endpoint")
@@ -185,7 +185,7 @@ async def test_row_12a_operations_reject_plaintext_endpoint(operation):
 
 
 @pytest.mark.parametrize("issuer", LOOPBACK)
-async def test_row_12b_operations_send_loopback_requests(operation, issuer):
+async def test_operations_send_loopback_requests(operation, issuer):
     run, endpoint = operation
     wire = Wire(issuer)
     await run(issuer, wire)
@@ -198,11 +198,11 @@ async def test_row_12b_operations_send_loopback_requests(operation, issuer):
 @pytest.mark.parametrize(
     ("issuer", "bad_endpoint"),
     [
-        pytest.param(PLAINTEXT, None, id="row-12-issuer"),
-        pytest.param(HTTPS, "authorization_endpoint", id="row-12a-endpoint"),
+        pytest.param(PLAINTEXT, None, id="issuer"),
+        pytest.param(HTTPS, "authorization_endpoint", id="endpoint"),
     ],
 )
-async def test_rows_12_and_12a_web_authorization(issuer, bad_endpoint):
+async def test_web_authorization(issuer, bad_endpoint):
     wire = Wire(issuer, bad_endpoint=bad_endpoint)
     with pytest.raises(ConfigError):
         await begin_authorization(
@@ -213,7 +213,7 @@ async def test_rows_12_and_12a_web_authorization(issuer, bad_endpoint):
 
 
 @pytest.mark.parametrize("issuer", LOOPBACK)
-async def test_row_12b_web_authorization_loopback(issuer):
+async def test_web_authorization_loopback(issuer):
     wire = Wire(issuer)
     metadata = Client(issuer, transport=wire).discover_server_metadata()
     redirect = await begin_authorization(
@@ -226,12 +226,12 @@ async def test_row_12b_web_authorization_loopback(issuer):
 @pytest.mark.parametrize(
     ("issuer", "bad_endpoint"),
     [
-        pytest.param(PLAINTEXT, None, id="row-12-issuer"),
-        pytest.param(HTTPS, "jwks_uri", id="row-12a-jwks-uri"),
-        *(pytest.param(issuer, None, id=f"row-12b-{issuer}") for issuer in LOOPBACK),
+        pytest.param(PLAINTEXT, None, id="issuer"),
+        pytest.param(HTTPS, "jwks_uri", id="jwks-uri"),
+        *(pytest.param(issuer, None, id=f"{issuer}") for issuer in LOOPBACK),
     ],
 )
-async def test_rows_12_and_12a_and_12b_jwks(monkeypatch, issuer, bad_endpoint):
+async def test_jwks(monkeypatch, issuer, bad_endpoint):
     wire = Wire(issuer, bad_endpoint=bad_endpoint)
     factory = Mock()
     factory.create_client.return_value = Client(issuer, transport=wire)
@@ -257,7 +257,7 @@ async def test_rows_12_and_12a_and_12b_jwks(monkeypatch, issuer, bad_endpoint):
         assert wire.requests == [issuer + DISCOVERY, issuer + "/jwks"]
 
 
-async def test_row_12a_explicit_jwks_uri_sends_no_request(monkeypatch):
+async def test_explicit_jwks_uri_sends_no_request(monkeypatch):
     transport = Mock()
     monkeypatch.setattr("keycardai.oauth.utils.jwt.HttpxAsyncTransport", transport)
     with pytest.raises(ConfigError, match="jwks_uri.*HTTPS"):
@@ -288,14 +288,14 @@ def _redirect_handler(issuer, endpoint, seen, redirect_body):
 
 
 REDIRECT_BODIES = [
-    pytest.param(({}, b""), id="row-12c-empty"),
+    pytest.param(({}, b""), id="empty"),
     pytest.param(
         ({"Content-Type": "application/json"}, b'{"error":"invalid_request"}'),
-        id="row-12c-structured-oauth-error",
+        id="structured-oauth-error",
     ),
     pytest.param(
         ({"Content-Encoding": "gzip"}, b"invalid gzip"),
-        id="row-12c-invalid-encoding",
+        id="invalid-encoding",
     ),
 ]
 
@@ -304,18 +304,18 @@ REDIRECT_BODIES = [
 @pytest.mark.parametrize(
     ("cls", "name", "endpoint", "kwargs"),
     [
-        pytest.param(cls, name, endpoint, kwargs, id=f"row-12c-{cls.__name__}-{name}")
+        pytest.param(cls, name, endpoint, kwargs, id=f"{cls.__name__}-{name}")
         for name, endpoint, kwargs in OPERATIONS
         for cls in ([AsyncClient] if name in ASYNC_ONLY else [Client, AsyncClient])
     ] + [
         pytest.param(
             cls, "refresh_token_grant", None, {"refresh_token": "refresh"},
-            id=f"row-12c-{cls.__name__}-implicit-discovery",
+            id=f"{cls.__name__}-implicit-discovery",
         )
         for cls in (Client, AsyncClient)
     ],
 )
-async def test_row_12c_operations_do_not_follow_redirects(
+async def test_operations_do_not_follow_redirects(
     cls, name, endpoint, kwargs, redirect_body
 ):
     seen: list[str] = []
@@ -363,7 +363,7 @@ async def test_row_12c_operations_do_not_follow_redirects(
     assert REDIRECT_TARGET not in seen
 
 
-async def test_row_12c_pkce_refresh_discovery_preserves_error_types(monkeypatch):
+async def test_pkce_refresh_discovery_preserves_error_types(monkeypatch):
     seen: list[str] = []
     mock_transport = httpx.MockTransport(
         _redirect_handler(HTTPS, None, seen, ({}, b""))
@@ -384,7 +384,7 @@ async def test_row_12c_pkce_refresh_discovery_preserves_error_types(monkeypatch)
     assert seen == [HTTPS + DISCOVERY]
 
 
-async def test_row_12c_verifier_discovery_preserves_http_error():
+async def test_verifier_discovery_preserves_http_error():
     seen: list[str] = []
     transport = HttpxTransport(config=ClientConfig())
     transport._client = httpx.Client(
@@ -405,7 +405,7 @@ async def test_row_12c_verifier_discovery_preserves_http_error():
 
 
 @pytest.mark.parametrize("redirect_body", REDIRECT_BODIES)
-async def test_row_12c_jwks_does_not_follow_redirects(monkeypatch, redirect_body):
+async def test_jwks_does_not_follow_redirects(monkeypatch, redirect_body):
     seen: list[str] = []
 
     mock_transport = httpx.MockTransport(
@@ -432,7 +432,7 @@ async def test_row_12c_jwks_does_not_follow_redirects(monkeypatch, redirect_body
     assert REDIRECT_TARGET not in seen
 
 
-async def test_row_12c_get_verification_key_preserves_value_error(monkeypatch):
+async def test_get_verification_key_preserves_value_error(monkeypatch):
     seen: list[str] = []
     mock_transport = httpx.MockTransport(_redirect_handler(HTTPS, None, seen, ({}, b"")))
 

@@ -1,4 +1,4 @@
-"""Unit row 12c from specs/base.md."""
+"""Authorization server redirects are rejected."""
 
 from unittest.mock import AsyncMock
 
@@ -25,15 +25,15 @@ REDIRECT_TARGET = "https://other.example.com/redirected"
     [
         pytest.param(
             "discovery", "GET", "/.well-known/oauth-authorization-server",
-            id="row-12c-discovery",
+            id="discovery",
         ),
-        pytest.param("registration", "POST", "/register", id="row-12c-registration"),
-        pytest.param("exchange", "POST", "/token", id="row-12c-exchange"),
-        pytest.param("completion", "POST", "/token", id="row-12c-completion"),
+        pytest.param("registration", "POST", "/register", id="registration"),
+        pytest.param("exchange", "POST", "/token", id="exchange"),
+        pytest.param("completion", "POST", "/token", id="completion"),
     ],
 )
-@pytest.mark.parametrize("status", [302, 304], ids=["row-12c-302", "row-12c-304"])
-async def test_row_12c_authorization_server_redirect(operation, method, path, status):
+@pytest.mark.parametrize("status", [302, 304], ids=["302", "304"])
+async def test_authorization_server_redirect(operation, method, path, status):
     requests = []
 
     def upstream(request):
@@ -93,12 +93,12 @@ async def test_row_12c_authorization_server_redirect(operation, method, path, st
 @pytest.mark.parametrize(
     ("second_status", "expected_error"),
     [
-        pytest.param(200, None, id="row-12c-healthy-fallback"),
-        pytest.param(307, OAuthHttpError, id="row-12c-all-redirects"),
-        pytest.param(None, ConfigError, id="row-12c-config-error-takes-precedence"),
+        pytest.param(200, None, id="healthy-fallback"),
+        pytest.param(307, OAuthHttpError, id="all-redirects"),
+        pytest.param(None, ConfigError, id="config-error-takes-precedence"),
     ],
 )
-async def test_row_12c_discovery_tries_other_servers(second_status, expected_error):
+async def test_discovery_tries_other_servers(second_status, expected_error):
     second_issuer = "https://second.example.com" if second_status else "http://second.example.com"
     path = "/.well-known/oauth-authorization-server"
     metadata = {"issuer": second_issuer, "registration_endpoint": second_issuer + "/register"}

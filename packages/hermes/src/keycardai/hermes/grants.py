@@ -278,7 +278,7 @@ async def _uncancellable(coro: Coroutine[Any, Any, SignIn]) -> SignIn:
 
 
 def _refresh_error(actor: str, exc: Exception) -> SignInRequired | RefreshFailed:
-    """A refresh failure routed by the spec: ``invalid_grant`` needs a new
+    """Refresh failure handling: ``invalid_grant`` needs a new
     sign-in, anything else is ``RefreshFailed``."""
     if isinstance(exc, OAuthProtocolError) and exc.error == "invalid_grant":
         return SignInRequired("subject_token_expired", actor)

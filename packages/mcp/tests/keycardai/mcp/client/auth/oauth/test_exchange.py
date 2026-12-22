@@ -74,11 +74,11 @@ async def stored_pkce_state(oauth_storage):
 @pytest.mark.parametrize(
     ("endpoint", "allowed"),
     [
-        pytest.param("http://auth.example.com/token", False, id="row-12a-plaintext"),
-        pytest.param("http://127.0.0.1/token", True, id="row-12b-loopback"),
+        pytest.param("http://auth.example.com/token", False, id="plaintext"),
+        pytest.param("http://127.0.0.1/token", True, id="loopback"),
     ],
 )
-async def test_rows_12a_and_12b_exchange_token_endpoint(
+async def test_exchange_token_endpoint(
     oauth_storage, auth_server_metadata, client_info, stored_pkce_state, endpoint, allowed
 ):
     requests = []

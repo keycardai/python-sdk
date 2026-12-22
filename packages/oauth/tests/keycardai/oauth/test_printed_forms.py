@@ -17,7 +17,7 @@ from keycardai.oauth.server.verifier import AccessToken
 from keycardai.oauth.types.models import PKCE, TokenExchangeRequest, TokenResponse
 
 
-def test_row_27_token_exchange_printed_forms_and_response_json():
+def test_token_exchange_printed_forms_and_response_json():
     request = TokenExchangeRequest(
         subject_token="subject-secret",
         actor_token="actor-secret",

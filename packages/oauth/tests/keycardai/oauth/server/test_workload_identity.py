@@ -1,8 +1,4 @@
-"""Unit tests for the WorkloadIdentity credential and its token sources.
-
-Follows the conformance table in the workload-identity spec
-(keycard-sdk-spec, specs/application-credentials/workload-identity.md).
-"""
+"""Tests for the WorkloadIdentity credential and its token sources."""
 
 import asyncio
 import os
@@ -43,7 +39,7 @@ class TestWorkloadIdentity:
         provider = WorkloadIdentity(async_token_source)
         assert isinstance(provider.get_http_client_auth(), NoneAuth)
 
-    def test_row_4f_client_id_is_read_only_and_does_not_fetch(self):
+    def test_client_id_is_read_only_and_does_not_fetch(self):
         def unexpected_source():
             pytest.fail("reading client_id must not call the token source")
 
@@ -122,7 +118,7 @@ class TestWorkloadIdentity:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("status", [None, 429])
-    async def test_row_23_wraps_custom_source_error(self, status):
+    async def test_wraps_custom_source_error(self, status):
         cause = RuntimeError("socket unavailable")
         if status is not None:
             request = httpx.Request("GET", "https://source.example.com")
@@ -165,7 +161,7 @@ class TestWorkloadIdentity:
         assert exc_info.value.retryable is False
 
     @pytest.mark.asyncio
-    async def test_row_24_passes_through_marked_custom_error(self):
+    async def test_passes_through_marked_custom_error(self):
         cause = RuntimeError("source unavailable")
         typed = WorkloadIdentityRuntimeError(
             "custom source unavailable", source="test-source", retryable=True
@@ -264,7 +260,7 @@ class TestFileTokenSource:
         assert await source.identity_token() == "rotated-token"
 
     @pytest.mark.asyncio
-    async def test_row_22_runtime_error_after_construction(self, tmp_path):
+    async def test_runtime_error_after_construction(self, tmp_path):
         token_file = tmp_path / "token"
         token_file.write_text("initial-token")
         source = FileTokenSource(token_file_path=str(token_file))
@@ -277,7 +273,7 @@ class TestFileTokenSource:
         assert exc_info.value.retryable is True
 
     @pytest.mark.asyncio
-    async def test_row_21_retryable_runtime_error_on_emptied_file(self, tmp_path):
+    async def test_retryable_runtime_error_on_emptied_file(self, tmp_path):
         token_file = tmp_path / "token"
         token_file.write_text("initial-token")
         source = FileTokenSource(token_file_path=str(token_file))
@@ -292,7 +288,7 @@ class TestFileTokenSource:
 
 class TestEKSWorkloadIdentityCompat:
     @pytest.mark.asyncio
-    async def test_row_22_runtime_failure_after_valid_eks_construction(self, tmp_path):
+    async def test_runtime_failure_after_valid_eks_construction(self, tmp_path):
         path = tmp_path / "token"
         with pytest.raises(WorkloadIdentityConfigurationError):
             EKSWorkloadIdentity(token_file_path=str(path))
@@ -391,7 +387,7 @@ class TestGCPMetadataTokenSource:
             "empty body",
         ],
     )
-    async def test_row_20_runtime_error_on_failure(self, response):
+    async def test_runtime_error_on_failure(self, response):
         source = GCPMetadataTokenSource(
             "https://zone.example.com",
             _transport=httpx.MockTransport(lambda request: response),
@@ -472,7 +468,7 @@ class TestFlyTokenSource:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("body", ["", '{"error":"invalid_client"}'])
-    async def test_row_20_retryable_runtime_error_on_429(self, body):
+    async def test_retryable_runtime_error_on_429(self, body):
         source = FlyTokenSource(
             _transport=httpx.MockTransport(
                 lambda request: httpx.Response(429, text=body)

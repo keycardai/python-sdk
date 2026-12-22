@@ -1052,7 +1052,7 @@ def test_grant_returns_the_same_function_object():
     assert grant(RESOURCE)(fn) is fn
 
 
-# --- subject_token_provider call shapes (spec rows 55 to 58) ---
+# --- subject_token_provider call shapes ---
 
 
 async def test_one_argument_provider_is_called_with_the_reference_only(oauth_calls):

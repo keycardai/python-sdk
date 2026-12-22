@@ -48,7 +48,7 @@ def test_preserves_endpoint_query(existing_query):
         assert qs["redirect"] == ["/team?a=b"]
 
 
-def test_row_3a_replaces_inherited_sdk_parameters():
+def test_replaces_inherited_sdk_parameters():
     url = build_authorize_url(
         "https://as.example/authorize?tenant=acme&client_id=x&client%5Fid=y",
         client_id="sdk-client",
@@ -70,7 +70,7 @@ def test_row_3a_replaces_inherited_sdk_parameters():
         (None, ["https://old"]),
     ],
 )
-def test_row_3b_replaces_inherited_resources_when_sent(resources, expected):
+def test_replaces_inherited_resources_when_sent(resources, expected):
     url = build_authorize_url(
         "https://as.example/authorize?resource=https://old",
         client_id="sdk-client",
@@ -82,7 +82,7 @@ def test_row_3b_replaces_inherited_resources_when_sent(resources, expected):
 
 
 @pytest.mark.asyncio
-async def test_row_12_web_app_begin_sends_distinct_resources():
+async def test_web_app_begin_sends_distinct_resources():
     metadata = AuthorizationServerMetadata(
         issuer="https://auth.example.com",
         authorization_endpoint="https://auth.example.com/authorize?resource=old",

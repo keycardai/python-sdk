@@ -5,7 +5,6 @@
 send to the resource. It does not send anything. ``AccessContext.http_client``
 sends granted tokens by these rules and checks every redirect.
 
-Spec: keycard-sdk-spec ``specs/oauth-client/credential-placement.md``.
 """
 
 from __future__ import annotations

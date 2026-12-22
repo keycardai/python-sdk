@@ -1,10 +1,4 @@
-"""Refresh with a credential (spec-version 5 of Authorization Code with PKCE).
-
-Covers row 16 of the spec's unit test table on both hosts,
-AsyncClient.refresh_token_grant and pkce.refresh_authorization, and on each
-entry mode of refresh_authorization. The credential's client
-authentication replaces the client's auth strategy.
-"""
+"""A supplied credential replaces the client's authentication strategy when refreshing."""
 
 import base64
 import json
@@ -127,7 +121,7 @@ def token_requests(transport: FakeTransport) -> list[HttpRequest]:
 
 
 @pytest.mark.parametrize("host", HOSTS)
-async def test_row_16_refresh_with_credential(hosts, host):
+async def test_refresh_with_credential(hosts, host):
     transport, _, calls = hosts
     credential = FakeCredential()
 
@@ -158,7 +152,7 @@ def basic(value: bytes) -> str:
 
 
 @pytest.mark.parametrize("host", HOSTS)
-async def test_row_16_only_the_client_method_warns_for_a_per_call_credential(hosts, host):
+async def test_only_the_client_method_warns_for_a_per_call_credential(hosts, host):
     _, _, calls = hosts
 
     with warnings.catch_warnings(record=True) as caught:
@@ -188,7 +182,7 @@ async def test_row_16_only_the_client_method_warns_for_a_per_call_credential(hos
         ),
     ],
 )
-async def test_row_16_client_secret_sends_basic_and_no_client_id(
+async def test_client_secret_sends_basic_and_no_client_id(
     hosts, host, credentials, header
 ):
     transport, _, calls = hosts
@@ -222,7 +216,7 @@ NO_CAPABILITY = "ExchangeOnlyCredential does not provide client authentication"
 
 HELPER_CASES = [
     (
-        "row-16-credential-and-client_id",
+        "credential-and-client_id",
         {"credential": FakeCredential(), "client_id": "public-app"},
         HELPER_NOT_BOTH,
     ),
@@ -251,7 +245,7 @@ WORKLOAD_IDENTITY_WITHOUT_CLIENT_ID = (
             "async-client",
             {"credential": FakeCredential(), "client_id": "public-app"},
             NOT_BOTH,
-            id="async-client-row-16-credential-and-client_id",
+            id="async-client-credential-and-client-id",
         ),
         pytest.param(
             "async-client",

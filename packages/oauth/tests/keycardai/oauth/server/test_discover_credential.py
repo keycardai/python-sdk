@@ -171,7 +171,7 @@ def test_explicit_web_identity_without_storage_dir_uses_default(monkeypatch, tmp
     assert credential._storage.storage_dir == Path("./server_keys")
 
 
-def test_row_23_web_identity_picks_up_client_id(monkeypatch, web_identity_env):
+def test_web_identity_picks_up_client_id(monkeypatch, web_identity_env):
     monkeypatch.setenv("KEYCARD_CLIENT_ID", "cid")
     credential = discover_credential()
     assert isinstance(credential, WebIdentity)
@@ -179,7 +179,7 @@ def test_row_23_web_identity_picks_up_client_id(monkeypatch, web_identity_env):
 
 
 @pytest.mark.parametrize("client_id", [None, ""], ids=["unset", "empty"])
-def test_row_24_web_identity_without_client_id(
+def test_web_identity_without_client_id(
     monkeypatch, web_identity_env, client_id
 ):
     if client_id is not None:

@@ -71,7 +71,7 @@ class TestGrantCredential:
         response = getattr(client, method)(**kwargs)
         return await response if isinstance(client, AsyncClient) else response
 
-    async def test_row_4b_configured_workload_identity(self, client_type):
+    async def test_configured_workload_identity(self, client_type):
         credential = WorkloadIdentity(lambda: "workload-jwt", "workload")
         with patch.object(
             credential, "client_authentication", wraps=credential.client_authentication
@@ -93,7 +93,7 @@ class TestGrantCredential:
             "client_id": ["workload"],
         }
 
-    async def test_row_4b_workload_identity_without_client_id(self, client_type):
+    async def test_workload_identity_without_client_id(self, client_type):
         client = self.client(client_type, WorkloadIdentity(lambda: "workload-jwt"))
 
         await self.call(client, "client_credentials_grant", scope="read")
@@ -121,7 +121,7 @@ class TestGrantCredential:
             pytest.param(ClientSecret(("basic", "secret")), None, id="basic"),
         ],
     )
-    async def test_row_4b_request_client_id_with_configured_credential(
+    async def test_request_client_id_with_configured_credential(
         self, client_type, credential, expected
     ):
         client = self.client(client_type, credential)
@@ -162,7 +162,7 @@ class TestGrantCredential:
         assert form["client_assertion"] == ["workload-jwt"]
         assert form["client_assertion_type"] == [self.assertion_type]
 
-    async def test_row_4c_credential_and_basic_shorthand_conflict(self, client_type):
+    async def test_credential_and_basic_shorthand_conflict(self, client_type):
         with pytest.raises(ConfigError, match="cannot be combined"):
             self.client(
                 client_type,
@@ -179,7 +179,7 @@ class TestGrantCredential:
             WorkloadIdentity(lambda: "jwt", "workload"),
         ],
     )
-    async def test_row_4d_explicit_assertion_wins(
+    async def test_explicit_assertion_wins(
         self, client_type, credential, request_id
     ):
         client = self.client(client_type, credential)
@@ -204,7 +204,7 @@ class TestGrantCredential:
             expected["client_id"] = [request_id]
         assert parse_qs(wire.body.decode()) == expected
 
-    async def test_row_35_exchange_and_refresh_with_one_credential(self, client_type):
+    async def test_exchange_and_refresh_with_one_credential(self, client_type):
         credential = WorkloadIdentity(lambda: "workload-jwt", "workload")
         client = self.client(client_type, credential)
 
@@ -234,7 +234,7 @@ class TestGrantCredential:
     @pytest.mark.parametrize(
         "auth", [BasicAuth("basic", "secret"), NoneAuth()], ids=["basic", "none"]
     )
-    async def test_row_4c_credential_and_auth_conflict(self, client_type, auth):
+    async def test_credential_and_auth_conflict(self, client_type, auth):
         with pytest.raises(ConfigError, match="either `credential` or `auth`"):
             self.client(client_type, ClientSecret(("configured", "secret")), auth=auth)
 
@@ -260,11 +260,11 @@ class TestGrantCredential:
             ),
         ],
     )
-    async def test_row_4c_invalid_construction(self, client_type, kwargs, message):
+    async def test_invalid_construction(self, client_type, kwargs, message):
         with pytest.raises(ConfigError, match=message):
             self.client(client_type, **kwargs)
 
-    async def test_row_35_public_client_id_at_construction(self, client_type):
+    async def test_public_client_id_at_construction(self, client_type):
         client = self.client(client_type, client_id="public-app")
 
         with warnings.catch_warnings():
@@ -376,7 +376,7 @@ class TestExchangeCredential:
         assert (wire.method, wire.url) == ("POST", self.endpoint)
         return wire.headers, parse_qs(wire.body.decode())
 
-    async def test_row_3_basic_does_not_add_client_id(self, client_type):
+    async def test_basic_does_not_add_client_id(self, client_type):
         credential = ClientSecret(("client", "secret"))
         client = self.client(client_type, credential)
 
@@ -387,7 +387,7 @@ class TestExchangeCredential:
         assert "client_id" not in form
         assert "client_assertion" not in form
 
-    async def test_row_4b_only_prepared_auth_fields_are_used(self, client_type):
+    async def test_only_prepared_auth_fields_are_used(self, client_type):
         async def prepare(client, subject_token, resource):
             assert client.issuer == "https://override.example.com"
             assert (await client.get_endpoints()).token == self.endpoint
@@ -424,7 +424,7 @@ class TestExchangeCredential:
             "client_id": ["prepared-client"],
         }
 
-    async def test_row_4c_explicit_assertion_skips_preparation(self, client_type):
+    async def test_explicit_assertion_skips_preparation(self, client_type):
         fetch = Mock(spec=lambda: None, side_effect=AssertionError("should not fetch"))
         client = self.client(client_type, WorkloadIdentity(fetch))
 
@@ -440,7 +440,7 @@ class TestExchangeCredential:
         assert form["client_assertion_type"] == [self.assertion_type]
         assert form["client_id"] == ["caller-client"]
 
-    async def test_row_4b_preparation_receives_configured_client(self, client_type):
+    async def test_preparation_receives_configured_client(self, client_type):
         async def prepare(preparation_client, subject_token, resource):
             assert isinstance(preparation_client, AsyncClient)
             if isinstance(client, AsyncClient):
@@ -466,7 +466,7 @@ class TestExchangeCredential:
         _, form = self.post(client)
         assert form["client_assertion"] == ["prepared-jwt"]
 
-    async def test_row_4d_source_failure_sends_no_token_post(self, client_type):
+    async def test_source_failure_sends_no_token_post(self, client_type):
         failure = RuntimeError("metadata down")
         fetch = Mock(spec=lambda: None, side_effect=failure)
         client = self.client(client_type, WorkloadIdentity(fetch))
@@ -478,7 +478,7 @@ class TestExchangeCredential:
         client.transport.request_raw.assert_not_called()
 
     @pytest.mark.parametrize("prepared_id", ["prepared-client", None])
-    async def test_row_4e_only_prepared_client_id_is_sent(self, client_type, prepared_id):
+    async def test_only_prepared_client_id_is_sent(self, client_type, prepared_id):
         client = self.client(client_type, WorkloadIdentity(lambda: "jwt", prepared_id))
 
         await self.exchange(client, client_id="caller-client")
@@ -491,7 +491,7 @@ class TestExchangeCredential:
 
 
 @pytest.mark.asyncio
-async def test_row_4b_web_identity_audience_matches_updated_token_endpoint(tmp_path):
+async def test_web_identity_audience_matches_updated_token_endpoint(tmp_path):
     endpoints = Endpoints(token="https://tokens.example.com/original")
     transport = AsyncMock()
     transport.request_raw.return_value = HttpResponse(
@@ -516,7 +516,7 @@ async def test_row_4b_web_identity_audience_matches_updated_token_endpoint(tmp_p
     assert jwt.decode(assertion, keys).claims["aud"] == wire.url
 
 
-def test_row_4b_sync_exchange_reuses_async_identity_source_connection():
+def test_sync_exchange_reuses_async_identity_source_connection():
     peers = []
 
     class IdentityHandler(BaseHTTPRequestHandler):
@@ -701,7 +701,7 @@ class TestExchangeActor:
             if (wire := call.args[0]).method == "POST"
         ]
 
-    async def test_row_23_fetches_a_fresh_actor_token_per_exchange(
+    async def test_fetches_a_fresh_actor_token_per_exchange(
         self, token_exchange_client_factory
     ):
         create_client, send = token_exchange_client_factory
@@ -723,7 +723,7 @@ class TestExchangeActor:
             (["second"], ["urn:ietf:params:oauth:token-type:jwt"]),
         ]
 
-    async def test_row_24_explicit_actor_skips_source(self, token_exchange_client_factory):
+    async def test_explicit_actor_skips_source(self, token_exchange_client_factory):
         create_client, send = token_exchange_client_factory
         source = Mock(identity_token=AsyncMock())
         client = create_client(actor=source)
@@ -740,7 +740,7 @@ class TestExchangeActor:
         assert form["actor_token"] == ["explicit"]
         assert form["actor_token_type"] == ["urn:ietf:params:oauth:token-type:access_token"]
 
-    async def test_row_25_impersonation_skips_actor(self, token_exchange_client_factory):
+    async def test_impersonation_skips_actor(self, token_exchange_client_factory):
         create_client, send = token_exchange_client_factory
         source = Mock(identity_token=AsyncMock())
         client = create_client(actor=source, auth=BasicAuth("client", "secret"))
@@ -806,7 +806,7 @@ class TestExchangeActor:
             ),
         ],
     )
-    async def test_row_26_source_failure_prevents_discovery_and_exchange(
+    async def test_source_failure_prevents_discovery_and_exchange(
         self, token_exchange_client_factory, error, retryable
     ):
         create_client, send = token_exchange_client_factory
@@ -831,7 +831,7 @@ class TestExchangeActor:
             assert exc.value.__cause__ is error
             assert exc.value.retryable is retryable
 
-    async def test_row_4f_basic_validation_skips_actor(self, token_exchange_client_factory):
+    async def test_basic_validation_skips_actor(self, token_exchange_client_factory):
         create_client, send = token_exchange_client_factory
         source = Mock(identity_token=AsyncMock())
         client = create_client(actor=source, auth=BasicAuth("client", "secret"))
@@ -917,7 +917,7 @@ def test_sync_exchange_cancels_stalled_actor_source():
     ],
     ids=["basic", "multi-zone-basic"],
 )
-async def test_row_4f_token_exchange_rejects_client_id_with_basic_before_discovery(
+async def test_token_exchange_rejects_client_id_with_basic_before_discovery(
     token_exchange_client, auth
 ):
     exchange, send = token_exchange_client
@@ -939,7 +939,7 @@ async def test_row_4f_token_exchange_rejects_client_id_with_basic_before_discove
     ],
     ids=["basic", "multi-zone-basic"],
 )
-async def test_row_4f_client_secret_credential_rejects_client_id_before_discovery(
+async def test_client_secret_credential_rejects_client_id_before_discovery(
     client_cls, credential
 ):
     send = AsyncMock() if client_cls is AsyncClient else Mock()
@@ -961,7 +961,7 @@ async def test_row_4f_client_secret_credential_rejects_client_id_before_discover
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("client_id", [None, "request-id"])
-async def test_row_4g_token_exchange_uses_explicit_assertion_over_basic(
+async def test_token_exchange_uses_explicit_assertion_over_basic(
     token_exchange_client, client_id
 ):
     exchange, send = token_exchange_client
