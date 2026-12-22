@@ -253,6 +253,8 @@ class TestRetryable:
             "expired_token",
             "insufficient_authorization",
             "invalid_client",
+            "invalid_grant",
+            "unsupported_token_type",
         }
 
     # The protocol-error domain: every code the token, device, and exchange
@@ -288,9 +290,9 @@ class TestRetryable:
 
     @pytest.mark.parametrize("code", PROTOCOL_ERROR_CODES)
     @pytest.mark.parametrize("error_cls", [DeviceAuthorizationError, RefreshGrantError])
-    def test_grant_errors_add_only_invalid_grant(self, error_cls, code):
+    def test_grant_errors_follow_the_permanent_set(self, error_cls, code):
         error = error_cls(error=code, operation="POST /token")
-        expected = code != "invalid_grant" and code not in PERMANENT_ERROR_CODES
+        expected = code not in PERMANENT_ERROR_CODES
         assert error.retryable is expected
 
     @pytest.mark.parametrize(
@@ -340,7 +342,7 @@ class TestRetryable:
         if code == "invalid_response" and status is not None:
             expected = (200 <= status < 300) or by_status
         else:
-            by_code = code != "invalid_grant" and code not in PERMANENT_ERROR_CODES
+            by_code = code not in PERMANENT_ERROR_CODES
             expected = by_status or by_code
         assert error.status_code == status
         assert error.retryable is expected

@@ -362,8 +362,8 @@ def test_row_6_revocation_endpoint_override_is_not_supported():
 ERROR_CASES = [
     pytest.param(400, "invalid_request", True, id="invalid_request"),
     pytest.param(401, "invalid_client", False, id="invalid_client"),
-    pytest.param(400, "invalid_grant", True, id="invalid_grant"),
-    pytest.param(400, "unsupported_token_type", True, id="unsupported_token_type"),
+    pytest.param(400, "invalid_grant", False, id="invalid_grant"),
+    pytest.param(400, "unsupported_token_type", False, id="unsupported_token_type"),
     pytest.param(503, "temporarily_unavailable", True, id="temporarily_unavailable"),
     pytest.param(503, "invalid_client", True, id="503-with-permanent-code"),
     pytest.param(429, "access_denied", True, id="429-with-permanent-code"),
@@ -485,16 +485,23 @@ async def test_row_11_empty_token_is_config_error_without_request():
 
 
 @pytest.mark.parametrize("code", ["invalid_grant", "unsupported_token_type"])
-async def test_row_12_retryability_follows_the_base_table(code):
-    transport = FakeTransport(respond(400, {"error": code}))
+@pytest.mark.parametrize(
+    ("status", "retryable"), [(400, False), (429, True), (503, True)]
+)
+async def test_permanent_codes_are_retryable_only_on_429_or_5xx(
+    code, status, retryable
+):
+    transport = FakeTransport(respond(status, {"error": code}))
 
     with pytest.raises(TokenRevocationError) as exc:
         await make_client(transport).revoke_token(
             "rt", client_id="public-app", metadata=METADATA
         )
 
-    assert code not in PERMANENT_ERROR_CODES
-    assert exc.value.retryable is True
+    assert code in PERMANENT_ERROR_CODES
+    assert (exc.value.error, exc.value.status_code) == (code, status)
+    assert exc.value.retryable is retryable
+    assert len(transport.requests) == 1
 
 
 @pytest.mark.parametrize(

@@ -24,7 +24,11 @@ from temporalio.worker import ExecuteActivityInput
 
 from keycardai import temporal as kt
 from keycardai.oauth import TokenExchangeRequest
-from keycardai.oauth.exceptions import ConfigError, OAuthProtocolError
+from keycardai.oauth.exceptions import (
+    PERMANENT_ERROR_CODES,
+    ConfigError,
+    OAuthProtocolError,
+)
 from keycardai.oauth.server import AccessContext, ClientSecret, discover_credential
 from keycardai.oauth.server.exceptions import CredentialDiscoveryError
 from keycardai.temporal import (
@@ -239,9 +243,7 @@ async def test_mint_failure_raises_before_the_activity_body(monkeypatch):
     assert ran == []  # fail-closed: the body never started
 
 
-@pytest.mark.parametrize(
-    "code", ["access_denied", "insufficient_authorization", "invalid_client"]
-)
+@pytest.mark.parametrize("code", sorted(PERMANENT_ERROR_CODES))
 async def test_policy_denial_is_non_retryable(oauth_calls, code):
     @grant(RESOURCE, subject_from="approver")
     async def denied(approver: str) -> None:
@@ -268,14 +270,15 @@ async def test_transient_exchange_failure_stays_retryable(oauth_calls):
     assert exc.value.type == "KeycardMintFailed"
 
 
-async def test_client_credentials_denial_is_non_retryable(oauth_calls):
+@pytest.mark.parametrize("code", sorted(PERMANENT_ERROR_CODES))
+async def test_client_credentials_denial_is_non_retryable(oauth_calls, code):
     @grant(RESOURCE)
     async def denied() -> None:
         raise AssertionError("body must not run")
 
-    StubOAuthClient.fail_with = OAuthDenial("invalid_client")
+    StubOAuthClient.fail_with = OAuthDenial(code)
     chain = inbound()
-    with pytest.raises(ApplicationError, match="invalid_client") as exc:
+    with pytest.raises(ApplicationError, match=code) as exc:
         await chain.execute_activity(call(denied))
     assert exc.value.non_retryable
 
@@ -828,16 +831,24 @@ async def test_impersonation_requires_client_secret(oauth_calls):
     assert oauth_calls == []
 
 
-async def test_impersonation_denial_is_non_retryable(oauth_calls):
+@pytest.mark.parametrize("code", sorted(PERMANENT_ERROR_CODES))
+async def test_impersonation_denial_is_non_retryable(oauth_calls, code):
     @grant(RESOURCE, subject_from="approver", impersonate=True)
     async def denied(approver: str) -> None:
         raise AssertionError("body must not run")
 
-    StubOAuthClient.fail_with = OAuthDenial("access_denied")
+    StubOAuthClient.fail_with = OAuthDenial(code)
     chain = inbound()
-    with pytest.raises(ApplicationError, match="access_denied") as exc:
+    with pytest.raises(ApplicationError, match=code) as exc:
         await chain.execute_activity(call(denied, "alice"))
     assert exc.value.non_retryable
+    assert exc.value.type == "KeycardAccessDenied"
+
+
+def test_permanent_denial_set_matches_oauth_retryable_property():
+    assert PERMANENT_ERROR_CODES
+    for code in PERMANENT_ERROR_CODES | {"server_error", "temporarily_unavailable"}:
+        assert OAuthDenial(code).retryable is (code not in PERMANENT_ERROR_CODES)
 
 
 # --- multi-resource grants --------------------------------------------------
