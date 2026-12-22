@@ -7,7 +7,11 @@ pipelines stay symmetric. Run with:
 """
 
 import json
+import subprocess
+import tempfile
 import unittest
+from functools import partial
+from pathlib import Path
 from unittest import mock
 
 import bump_package
@@ -37,6 +41,34 @@ class PullBranchTests(unittest.TestCase):
         run_command.assert_any_call(
             ["git", "reset", "--hard", "origin/release/mcp-v1"],
         )
+
+
+class ModifiedFilesTests(unittest.TestCase):
+    def test_includes_first_changelog_but_no_other_untracked_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            package = repo / "packages" / "langchain"
+            package.mkdir(parents=True)
+            manifest = package / "pyproject.toml"
+            manifest.write_text('version = "0.10.0"\n')
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            subprocess.run(
+                ["git", "add", "packages/langchain/pyproject.toml"], cwd=repo, check=True
+            )
+            manifest.write_text('version = "0.10.1"\n')
+            (package / "CHANGELOG.md").write_text("## 0.10.1\n")
+            (package / "scratch.txt").touch()
+            (repo / "CHANGELOG.md").touch()
+
+            with mock.patch.object(
+                bump_package, "run_command", side_effect=partial(
+                    bump_package.run_command, cwd=directory
+                )
+            ):
+                self.assertEqual(
+                    bump_package.get_modified_files("packages/langchain"),
+                    ["packages/langchain/pyproject.toml", "packages/langchain/CHANGELOG.md"],
+                )
 
 
 class ForcedIncrementTests(unittest.TestCase):
