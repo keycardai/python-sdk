@@ -11,7 +11,9 @@ dependencies = [
     "httpx>=0.27.2",
     "keycardai-oauth>=0.50.0",
     "langchain>=1.2.11",
-    "langgraph>=1.2.14",
+    "langgraph>=1.3.2",
+    # Set a floor on this transitive dependency so it uses meteorjson, not orjson.
+    "langsmith>=0.17.0",
 ]
 keywords = ["langchain", "langgraph", "agents", "oauth", "token-exchange", "authentication", "keycard"]
 classifiers = [
@@ -36,7 +38,7 @@ classifiers = [
 # the bearer challenge needs an exception class that keeps response headers,
 # which is why the module (and both imports) sit behind an extra.
 serve = [
-    "langgraph-sdk>=0.4.16",
+    "langgraph-sdk>=0.4.6",
     "starlette>=0.40.0",
 ]
 test = [
@@ -45,13 +47,13 @@ test = [
     # The serve extra's own dependencies, repeated rather than referenced as
     # keycardai-langchain[serve] so a test install never reaches the index for
     # this package.
-    "langgraph-sdk>=0.4.16",
+    "langgraph-sdk>=0.4.6",
     "starlette>=0.40.0",
     # The auth suite dispatches through the server's own handler resolution and
     # user normalization rather than a local reimplementation. Test-only, and
     # the suite skips itself where these cannot install (both need Python 3.11).
-    "langgraph-api>=0.15.0",
-    "langgraph-runtime-inmem>=0.35.0",
+    "langgraph-api>=0.18.9",
+    "langgraph-runtime-inmem>=0.39.1",
 ]
 
 [project.urls]

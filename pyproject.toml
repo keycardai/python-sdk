@@ -46,6 +46,10 @@ Documentation = "https://docs.keycardai.com"
 Repository = "https://github.com/keycardai/python-sdk"
 Issues = "https://github.com/keycardai/python-sdk/issues"
 
+[tool.uv]
+# orjson has no patched release: GHSA-x24x-6cph-g679, GHSA-8w9h-qcf8-jg86, GHSA-xx49-6mph-j9xm
+constraint-dependencies = ["orjson<0"]
+
 [tool.uv.workspace]
 # Listed explicitly so stray or half-bootstrapped dirs under packages/ cannot leak in.
 members = [
