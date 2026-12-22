@@ -10,7 +10,7 @@ authors = [{ name = "Keycard", email = "support@keycard.ai" }]
 dependencies = [
     "httpx>=0.27.2",
     "keycardai-oauth>=0.50.0",
-    "langchain>=1.2.11",
+    "langchain>=1.5.3",
     "langgraph>=1.3.2",
     # Set a floor on this transitive dependency so it uses meteorjson, not orjson.
     "langsmith>=0.17.0",
