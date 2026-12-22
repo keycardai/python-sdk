@@ -23,7 +23,7 @@
     "version": "0.29.0"
   },
   "temporal:temporalio": {
-    "run": "https://github.com/keycardai/python-sdk/actions/runs/50746545479",
+    "run": "https://github.com/keycardai/python-sdk/actions/runs/50993560347",
     "version": "1.38.0"
   }
 }
