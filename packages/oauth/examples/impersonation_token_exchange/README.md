@@ -40,16 +40,19 @@ cp .env.example .env
 
 Set up the following in Keycard Console:
 
-1. **Set `KEYCARD_ZONE_URL`** in `.env` to your Keycard zone URL from the Zone Settings.
+1. **Set `KEYCARD_ZONE_URL`** in `.env` to your Zone's issuer URL, found under **Settings** → **Connection** in Keycard Console.
 2. **Create a provider** (e.g. `https://github.com` as the identity provider).
 3. **Create a resource** (e.g. `https://api.github.com`) and link it to the provider.
 4. **Create a Landing Page application**
-   - Public credential, identifier: `landing-page`
-   - Redirect URI: `http://localhost/callback`
+   - Under **Redirect URLs**, click **Add Redirect URL** and enter `http://localhost:3000/callback`. Keycard matches the redirect URL exactly, so if you run the landing page with a different `--port`, register `http://localhost:<port>/callback` instead.
    - Add the resource as a dependency
-5. **Create a Background Agent application**
-   - Password credential, identifier: `background-agent`
-   - Set `AGENT_CLIENT_SECRET` in `.env`.
+   - On the application's **Application Credentials** tab, click **Add credential** and choose **Public client**. Enter `landing-page` as the **Client ID**, or leave it blank and Keycard generates one.
+   - Set `LANDING_PAGE_CLIENT_ID` in `.env` to that client ID. It is shown in the **Public client added** dialog, and afterwards in the **Identifier** column of the credential's row on the **Application Credentials** tab. This is not the application's own Identifier unless you typed the same value.
+5. **Create a Background Agent application** with the Identifier `background-agent` (the policy in step 6 matches on it)
+   - Set **Consent** to **Implicit**: no user is present to approve a consent screen when it impersonates them.
+   - Add the resource as a dependency
+   - On the application's **Application Credentials** tab, click **Add credential** and choose **Client ID & Secret**. Keycard generates both values.
+   - Set `AGENT_CLIENT_ID` to the generated client ID and `AGENT_CLIENT_SECRET` to the secret in `.env`. The secret is shown only once. The client ID also appears in the **Identifier** column of the credential's row.
 6. **Add a policy enabling impersonation** in Keycard Console. To allow the Background Agent app to impersonate a specific user:
    ```
    permit (
@@ -64,6 +67,8 @@ Set up the following in Keycard Console:
      context.subject.identifier == "user@example.com"
    };
    ```
+
+   Put this permit in the Zone's active Policy Set. That set must also contain the managed policies `default-user-grants` and `default-app-delegation`: the landing page asks for the `openid` scope, so the Zone adds its **OpenID Connect UserInfo** Resource to the sign-in, and without those policies the landing page shows "Access denied ... is not allowed to access OpenID Connect UserInfo". A Policy Set on the default schema `2026-03-16` can't hold the managed policies. The shortest route is to duplicate **default-zone-policies** (**Policies** → **Policy Sets**, then **Duplicate** from the card's menu), which gives a copy on schema `2026-06-18` with the three managed policies. Add the permit inside the copy, then activate it. See [Act on Behalf of Absent Users](https://docs.keycard.ai/guides/act-on-behalf-of-absent-users/) for details.
 
 
 ## Usage
@@ -97,7 +102,7 @@ Open `http://localhost:3000` in a browser and click "Continue with Keycard".
 
 ### Step 3: Get the user identifier from Keycard Console
 
-After the user signs in, find their identifier in Keycard Console under the Users section. The Provider can be configured to map claims (e.g. `email`, `sub`) to the user identifier on creation. The identifier can also be changed from Keycard Console at any time.
+After the user signs in, open **People** in Keycard Console's left navigation and click the person. Their profile header shows an **Identifier**: pass that value as `--user-identifier` (it becomes the token's `sub`). Don't use the separate **Subject ID**, which is the identity provider's subject. The Identifier defaults to the User's ID. The Provider can be configured to map claims (e.g. `email`, `sub`) to the user identifier on creation. The Identifier can also be edited from Keycard Console at any time.
 
 ### Step 4: Run background agent
 
