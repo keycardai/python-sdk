@@ -212,13 +212,21 @@ def cz_bump_files_only(
     return match.group(2)
 
 
-def get_modified_files() -> list[str]:
-    """Return the list of files changed in the working tree (relative paths)."""
-    exit_code, stdout, stderr = run_command(["git", "diff", "--name-only"])
-    if exit_code != 0:
-        print(f"Failed to list modified files: {stderr}")
-        sys.exit(1)
-    return [line for line in stdout.splitlines() if line]
+def get_modified_files(package_dir: str) -> list[str]:
+    """List tracked changes and the package's first changelog, if untracked."""
+    changelog = (Path(package_dir) / "CHANGELOG.md").as_posix()
+    commands = (
+        ["git", "diff", "--name-only"],
+        ["git", "ls-files", "--others", "--exclude-standard", "--", changelog],
+    )
+    files = []
+    for command in commands:
+        exit_code, stdout, stderr = run_command(command)
+        if exit_code != 0:
+            print(f"Failed to list modified files: {stderr}")
+            sys.exit(1)
+        files.extend(stdout.splitlines())
+    return files
 
 
 def bump_branch_name(target_branch: str, package_name: str, version: str) -> str:
@@ -865,7 +873,7 @@ def bump_package(
     tag = f"{new_version}-{package_name}"
     parent_sha = get_branch_sha(target_branch)
 
-    modified = get_modified_files()
+    modified = get_modified_files(package_dir)
     if not modified:
         print("cz bump produced no file changes; nothing to commit.")
         return False
