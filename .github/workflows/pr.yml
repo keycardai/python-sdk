@@ -131,8 +131,8 @@ jobs:
 
   # Version matrix for packages/langchain only (ECO-287). The test matrix
   # covers the workspace resolutions, so these legs only add the cases
-  # that job cannot see: the declared floors, one real customer pin set, and the
-  # mcp 1.x/2.x resolution clash from the ECO-213 audit.
+  # that job cannot see: the declared floors, one theoretical customer pin set,
+  # and the mcp 1.x/2.x resolution clash from the ECO-213 audit.
   langchain-version-matrix:
     runs-on: ubuntu-latest
     name: langchain (${{ matrix.leg }})
@@ -181,12 +181,13 @@ jobs:
           uv pip list
           cd packages/langchain && pytest tests/ -v
 
-      - name: Customer pins (langchain 1.3.13, langgraph 1.2.14)
+      # Originally from Kim's environment; these pins have drifted as floors rose.
+      - name: Theoretical customer pins (langchain 1.5.3, langgraph 1.3.2)
         if: matrix.leg == 'customer-pins'
         run: |
           uv venv .venv-leg --python "${{ matrix.python-version }}"
           source .venv-leg/bin/activate
-          uv pip install "./packages/langchain[test]" "langchain==1.3.13" "langgraph==1.2.14"
+          uv pip install "./packages/langchain[test]" "langchain==1.5.3" "langgraph==1.3.2"
           uv pip list
           cd packages/langchain && pytest tests/ -v
 
