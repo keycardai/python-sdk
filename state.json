@@ -4,10 +4,10 @@
     "version": "4.2.11"
   },
   "langchain:langchain+langgraph": {
-    "run": "https://github.com/keycardai/python-sdk/actions/runs/50993560347",
+    "run": "https://github.com/keycardai/python-sdk/actions/runs/51269166813",
     "versions": {
       "langchain": "1.7.1",
-      "langgraph": "1.3.5"
+      "langgraph": "1.3.6"
     }
   },
   "mcp:mcp": {
