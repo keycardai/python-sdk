@@ -11,7 +11,7 @@
     }
   },
   "mcp:mcp": {
-    "run": "https://github.com/keycardai/python-sdk/actions/runs/51742082264",
+    "run": "https://github.com/keycardai/python-sdk/actions/runs/51911087705",
     "version": "2.4.1"
   },
   "pydantic-ai:pydantic-ai-slim": {
